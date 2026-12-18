@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ETF Impact Visualizer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M3 17L9 11L13 15L21 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M16 7H21V12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1>ETF Impact</h1>
+            <p class="brand-sub" id="snapshotLabel">Stock-to-ETF sensitivity explorer</p>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <div id="fundSwitcher" class="segmented fund-switcher" role="tablist" aria-label="Select ETF or index"></div>
+
+          <label class="index-pill" id="baseIndexPill" for="baseIndexInput" title="Edit baseline level">
+            <span class="pill-label" id="baseIndexLabel">BASE NIFTY 50</span>
+            <span class="pill-input-wrap">
+              <span class="pill-prefix" id="baseIndexPrefix" hidden>$</span>
+              <input
+                id="baseIndexInput"
+                type="number"
+                step="0.05"
+                min="0.01"
+                max="500000"
+                class="pill-input tabular"
+              />
+            </span>
+          </label>
+
+          <button id="openDataModalBtn" class="btn btn-secondary" type="button">
+            Edit Data / CSV
+          </button>
+          <button id="resetAllBtn" class="btn btn-ghost" type="button" hidden>
+            Reset
+          </button>
+        </div>
+      </header>
+
+      <!-- Mode Switcher -->
+      <div class="mode-bar">
+        <div class="segmented" role="tablist" aria-label="Simulation mode">
+          <button
+            id="modeSingleBtn"
+            class="seg-btn is-active"
+            role="tab"
+            aria-selected="true"
+            type="button"
+          >
+            Single Stock
+          </button>
+          <button
+            id="modeScenarioBtn"
+            class="seg-btn"
+            role="tab"
+            aria-selected="false"
+            type="button"
+          >
+            Multi-Stock Scenario
+            <span id="scenarioCountBadge" class="count-badge" hidden>0</span>
+          </button>
+        </div>
+
+        <div class="mode-hint" id="weightStatusNote">
+          Weights sum to <strong id="totalWeightDisplay" class="tabular">100.00%</strong> across <span id="constituentCountDisplay" class="tabular">50</span> constituents
+        </div>
+      </div>
+
+      <!-- Main Workspace: SINGLE STOCK -->
+      <main id="singleView" class="workspace-grid">
+        <!-- Left Control Column -->
+        <aside class="panel control-panel">
+          <section class="control-group">
+            <label class="field-label" for="stockSearchInput">Select constituent</label>
+            <div class="picker-wrap" id="stockPickerWrap">
+              <input
+                id="stockSearchInput"
+                type="text"
+                class="text-input"
+                placeholder="Search symbol or company (e.g. HDFCBANK)…"
+                autocomplete="off"
+                aria-expanded="false"
+                aria-controls="stockDropdown"
+              />
+              <span class="picker-caret" aria-hidden="true">▾</span>
+              <div id="stockDropdown" class="picker-dropdown" role="listbox" hidden></div>
+            </div>
+
+            <div class="stock-meta-card" id="selectedStockCard">
+              <div class="meta-top">
+                <div>
+                  <div class="meta-sym-row">
+                    <span id="metaSymbol" class="meta-symbol">HDFCBANK</span>
+                    <span id="metaRank" class="meta-rank">#1</span>
+                  </div>
+                  <div id="metaName" class="meta-name">HDFC Bank Ltd.</div>
+                </div>
+                <div class="meta-weight-box">
+                  <div id="metaWeight" class="meta-weight tabular">11.09%</div>
+                  <div id="metaWeightLabel" class="meta-weight-label">index weight</div>
+                </div>
+              </div>
+              <div class="meta-bottom">
+                <span id="metaSector" class="sector-pill">Financial Services</span>
+                <span id="metaSens" class="meta-sens tabular">1% = 28.46 pts</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="control-group">
+            <div class="group-header">
+              <span class="field-label">Simulated move</span>
+              <div class="mini-tabs" role="tablist">
+                <button id="unitPctBtn" class="mini-tab is-active" type="button" role="tab" aria-selected="true">% Change</button>
+                <button id="unitPriceBtn" class="mini-tab" type="button" role="tab" aria-selected="false">₹ Price</button>
+              </div>
+            </div>
+
+            <div id="pctInputRow" class="move-input-row">
+              <input
+                id="changePctInput"
+                type="number"
+                step="0.1"
+                min="-50"
+                max="100"
+                class="big-num-input tabular"
+              />
+              <span class="input-suffix">%</span>
+              <span id="pricePreviewText" class="move-sub tabular">₹1,785.00 → ₹1,820.70</span>
+            </div>
+
+            <div id="priceInputRow" class="move-input-row" hidden>
+              <span class="input-prefix">₹</span>
+              <input
+                id="targetPriceInput"
+                type="number"
+                step="1"
+                min="0.05"
+                class="big-num-input tabular"
+              />
+              <span id="pctPreviewText" class="move-sub tabular">+2.00% from ₹1,785</span>
+            </div>
+
+            <div class="slider-wrap">
+              <input
+                id="changeSlider"
+                type="range"
+                min="-20"
+                max="20"
+                step="0.1"
+                value="2"
+                class="range-slider"
+                aria-label="Stock percentage change"
+              />
+              <div class="slider-ticks tabular">
+                <span>−20%</span>
+                <span>−10%</span>
+                <span>0%</span>
+                <span>+10%</span>
+                <span>+20%</span>
+              </div>
+            </div>
+
+            <div class="chip-grid" id="quickMoveChips">
+              <button class="chip chip-neg" data-move="-10" type="button">−10%</button>
+              <button class="chip chip-neg" data-move="-5" type="button">−5%</button>
+              <button class="chip chip-neg" data-move="-2" type="button">−2%</button>
+              <button class="chip chip-neg" data-move="-1" type="button">−1%</button>
+              <button class="chip chip-pos" data-move="1" type="button">+1%</button>
+              <button class="chip chip-pos" data-move="2" type="button">+2%</button>
+              <button class="chip chip-pos" data-move="5" type="button">+5%</button>
+              <button class="chip chip-pos" data-move="10" type="button">+10%</button>
+            </div>
+          </section>
+
+          <section class="control-group">
+            <label class="field-label" for="compareSelect">Compare slope against</label>
+            <select id="compareSelect" class="select-input"></select>
+          </section>
+
+          <section class="control-group reverse-box">
+            <span class="field-label">Reverse calculator</span>
+            <div class="reverse-row">
+              <span class="reverse-text">To move <span id="reverseFundName">Nifty 50</span> by</span>
+              <div class="reverse-input-wrap">
+                <input
+                  id="targetPointsInput"
+                  type="number"
+                  step="10"
+                  value="100"
+                  class="reverse-input tabular"
+                  aria-label="Target move"
+                />
+                <span id="reverseUnit" class="reverse-unit">pts</span>
+              </div>
+            </div>
+            <div class="reverse-result" id="reverseResult">
+              <span><strong>HDFCBANK</strong> needs <strong class="pos tabular">+3.51%</strong></span>
+              <button id="applyTargetBtn" class="link-btn" type="button">Apply</button>
+            </div>
+          </section>
+
+          <section class="formula-card" id="formulaCard" aria-label="Formula breakdown">
+            <div class="formula-title">Exact formula</div>
+            <div class="formula-eq tabular" id="formulaEq">
+              25,660.25 × 11.09% × (+2.00%) = +56.91 pts
+            </div>
+          </section>
+        </aside>
+
+        <!-- Right Visualization Stage -->
+        <section class="stage">
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div id="kpiProjectedLabel" class="kpi-label">Projected Nifty 50</div>
+              <div id="kpiProjected" class="kpi-value tabular">25,717.16</div>
+              <div id="kpiBaseSub" class="kpi-sub tabular">from 25,660.25</div>
+            </article>
+            <article class="kpi-card" id="kpiDeltaCard">
+              <div id="kpiDeltaLabel" class="kpi-label">Index Change (pts)</div>
+              <div id="kpiDeltaPts" class="kpi-value tabular pos">+56.91</div>
+              <div id="kpiDeltaNote" class="kpi-sub">sole stock effect</div>
+            </article>
+            <article class="kpi-card">
+              <div id="kpiDeltaPctLabel" class="kpi-label">Index Change (%)</div>
+              <div id="kpiDeltaPct" class="kpi-value tabular pos">+0.22%</div>
+              <div id="kpiMoveSub" class="kpi-sub tabular">if HDFCBANK +2.0%</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Sensitivity (per 1%)</div>
+              <div id="kpiSens" class="kpi-value tabular">28.46 pts</div>
+              <div id="kpiNewWeight" class="kpi-sub tabular">new weight: 11.29%</div>
+            </article>
+          </div>
+
+          <!-- Sensitivity Curve Card -->
+          <article class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="curveTitle">Impact Sensitivity Curve</h2>
+                <p class="panel-sub" id="curveSubtitle">
+                  Nifty 50 point move across a sweep of HDFCBANK price changes
+                </p>
+              </div>
+              <div class="chart-legend" id="curveLegend"></div>
+            </div>
+            <div id="sensitivityChart" class="chart-container"></div>
+            <div id="sensitivityLadder" class="ladder-grid" aria-label="Quick impact reference ladder"></div>
+          </article>
+
+          <!-- Explorer Card -->
+          <article class="panel explorer-panel">
+            <div class="panel-header wrap">
+              <div class="mini-tabs" role="tablist" aria-label="Index explorer views">
+                <button class="mini-tab is-active" data-explorer="treemap" type="button">Weight Map</button>
+                <button class="mini-tab" data-explorer="ranking" type="button">Sensitivity Rank</button>
+                <button class="mini-tab" data-explorer="sectors" type="button">Sectors</button>
+                <button class="mini-tab" data-explorer="table" type="button">All <span id="allStocksCount">50</span> Stocks</button>
+              </div>
+              <div class="explorer-filters" id="explorerFilters">
+                <select id="sectorFilter" class="select-input compact" aria-label="Filter by sector"></select>
+                <input
+                  id="tableSearch"
+                  type="text"
+                  class="text-input compact"
+                  placeholder="Filter symbol…"
+                  aria-label="Filter stocks"
+                />
+              </div>
+            </div>
+            <div id="explorerBody" class="explorer-body"></div>
+          </article>
+        </section>
+      </main>
+
+      <!-- Main Workspace: MULTI-STOCK SCENARIO -->
+      <main id="scenarioView" class="workspace-grid" hidden>
+        <aside class="panel control-panel">
+          <section class="control-group">
+            <span class="field-label">Quick presets</span>
+            <div id="presetList" class="preset-grid"></div>
+          </section>
+
+          <section class="control-group">
+            <span class="field-label">Apply sector shock</span>
+            <div class="shock-row">
+              <select id="shockSectorSelect" class="select-input"></select>
+              <input id="shockPctInput" type="number" step="0.5" value="2" class="shock-num tabular" aria-label="Sector shock percentage" />
+              <span class="shock-unit">%</span>
+              <button id="applyShockBtn" class="btn btn-primary compact" type="button">Apply</button>
+            </div>
+          </section>
+
+          <section class="control-group">
+            <div class="group-header">
+              <span class="field-label">Add stock to scenario</span>
+              <button id="clearScenarioBtn" class="link-btn" type="button">Clear all</button>
+            </div>
+            <div class="picker-wrap">
+              <input
+                id="scenarioAddInput"
+                type="text"
+                class="text-input"
+                placeholder="Type symbol to add (e.g. RELIANCE)…"
+                autocomplete="off"
+              />
+              <div id="scenarioAddDropdown" class="picker-dropdown" role="listbox" hidden></div>
+            </div>
+          </section>
+
+          <section class="control-group movers-section">
+            <div class="group-header">
+              <span class="field-label">Active movers (<span id="activeMoversCount" class="tabular">0</span>)</span>
+            </div>
+            <div id="activeMoversList" class="movers-list"></div>
+          </section>
+        </aside>
+
+        <section class="stage">
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div id="scKpiProjectedLabel" class="kpi-label">Projected Nifty 50</div>
+              <div id="scKpiProjected" class="kpi-value tabular">25,660.25</div>
+              <div id="scKpiBaseSub" class="kpi-sub tabular">from 25,660.25</div>
+            </article>
+            <article class="kpi-card">
+              <div id="scKpiDeltaLabel" class="kpi-label">Net Change (pts)</div>
+              <div id="scKpiDeltaPts" class="kpi-value tabular">0.00</div>
+              <div class="kpi-sub">combined contribution</div>
+            </article>
+            <article class="kpi-card">
+              <div id="scKpiDeltaPctLabel" class="kpi-label">Net Change (%)</div>
+              <div id="scKpiDeltaPct" class="kpi-value tabular">0.00%</div>
+              <div id="scKpiDeltaPctSub" class="kpi-sub">weighted index return</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Market Breadth</div>
+              <div id="scKpiBreadth" class="kpi-value tabular">0 / 0</div>
+              <div id="scKpiBreadthSub" class="kpi-sub tabular">0 up · 0 down · 50 flat</div>
+            </article>
+          </div>
+
+          <article class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="contribTitle">Point Contribution Breakdown</h2>
+                <p class="panel-sub">Click any bar to adjust its stock</p>
+              </div>
+            </div>
+            <div id="contributionChart" class="chart-container"></div>
+          </article>
+
+          <article class="panel explorer-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="heatmapTitle">Nifty 50 Impact Heatmap</h2>
+                <p id="heatmapSub" class="panel-sub">Tile size = index weight · Color = simulated move · Click any tile to edit</p>
+              </div>
+              <div class="heat-legend">
+                <span class="tabular">−6%</span>
+                <span class="heat-swatch"></span>
+                <span class="tabular">+6%</span>
+              </div>
+            </div>
+            <div id="scenarioTreemap" class="treemap-container"></div>
+          </article>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <p id="footerNote"></p>
+      </footer>
+    </div>
+
+    <!-- Floating Tooltip -->
+    <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+
+    <!-- Edit Data / CSV Modal -->
+    <dialog id="dataModal" class="modal">
+      <div class="modal-inner">
+        <div class="modal-header">
+          <div>
+            <h2>Edit Constituents &amp; Import CSV</h2>
+            <p class="panel-sub">Update individual constituent weights (%) or reference prices (₹). Changes apply immediately.</p>
+          </div>
+          <button id="closeDataModalBtn" class="icon-btn" type="button" aria-label="Close dialog">✕</button>
+        </div>
+
+        <div class="modal-toolbar">
+          <div class="modal-stat">
+            Total weight: <strong id="modalTotalWeight" class="tabular">100.00%</strong>
+          </div>
+          <div class="modal-actions">
+            <button id="normalizeBtn" class="btn btn-secondary compact" type="button">Normalize to 100%</button>
+            <label class="btn btn-secondary compact file-btn">
+              Import CSV
+              <input id="csvFileInput" type="file" accept=".csv,text/csv,text/plain" hidden />
+            </label>
+            <button id="exportCsvBtn" class="btn btn-secondary compact" type="button">Export CSV</button>
+            <button id="restoreDefaultsBtn" class="btn btn-ghost compact" type="button">Restore Defaults</button>
+          </div>
+        </div>
+
+        <div class="csv-paste-bar">
+          <textarea
+            id="csvPasteInput"
+            rows="2"
+            class="text-input csv-textarea"
+            placeholder="Or paste rows: Symbol,Weight,Price (e.g. HDFCBANK,11.2,1800)"
+          ></textarea>
+          <button id="applyCsvPasteBtn" class="btn btn-primary compact" type="button">Apply CSV</button>
+        </div>
+        <div id="csvFeedback" class="csv-feedback" hidden></div>
+
+        <div class="modal-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Company</th>
+                <th>Sector</th>
+                <th class="num">Weight (%)</th>
+                <th class="num">Ref. Price (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="modalTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="modal-footer">
+          <button id="doneDataModalBtn" class="btn btn-primary" type="button">Done</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>

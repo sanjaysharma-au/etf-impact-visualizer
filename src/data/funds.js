@@ -1,0 +1,161 @@
+import {
+  DEFAULT_INDEX_LEVEL as NIFTY_LEVEL,
+  DEFAULT_STOCKS as NIFTY_STOCKS,
+  SCENARIO_PRESETS as NIFTY_PRESETS,
+  SECTOR_COLORS as NIFTY_SECTOR_COLORS,
+  SNAPSHOT_LABEL as NIFTY_SNAPSHOT,
+} from './nifty50.js';
+import {
+  DEFAULT_INDEX_LEVEL as INCO_LEVEL,
+  DEFAULT_STOCKS as INCO_STOCKS,
+  SCENARIO_PRESETS as INCO_PRESETS,
+  SNAPSHOT_LABEL as INCO_SNAPSHOT,
+} from './inco.js';
+import { formatNumber, formatSigned } from '../engine/impact.js';
+
+export const SECTOR_COLORS = {
+  ...NIFTY_SECTOR_COLORS,
+  'Auto Components': '#0f766e',
+  'Beverages': '#0284c7',
+  'E-Commerce & Tech': '#7c3aed',
+  'Hospitality': '#d97706',
+};
+
+export const FUNDS = [
+  {
+    id: 'nifty50',
+    ticker: 'NIFTY 50',
+    name: 'NIFTY 50 Index',
+    shortName: 'Nifty 50',
+    badgeSub: '50 · Index',
+    kind: 'index',
+    kindLabel: 'index',
+    defaultLevel: NIFTY_LEVEL,
+    levelStep: 0.05,
+    levelMin: 1,
+    levelMax: 500000,
+    levelPrefix: '',
+    levelUnit: 'pts',
+    levelUnitTitle: 'Point',
+    levelUnitHeader: 'pts',
+    levelLocale: 'en-IN',
+    deltaDecimals: 2,
+    shortDeltaDecimals: 1,
+    sensDecimals: 2,
+    axisDecimals: 0,
+    minChartY: 25,
+    minBarMax: 10,
+    defaultTargetMove: 100,
+    targetStep: 10,
+    constituentCurrency: '₹',
+    constituentLocale: 'en-IN',
+    defaultSelected: 'HDFCBANK',
+    defaultCompare: 'RELIANCE',
+    searchPlaceholder: 'Search symbol or company (e.g. HDFCBANK)…',
+    addPlaceholder: 'Type symbol to add (e.g. RELIANCE)…',
+    csvPlaceholder: 'Or paste rows: Symbol,Weight,Price (e.g. HDFCBANK,11.2,1800)',
+    snapshotLabel: NIFTY_SNAPSHOT,
+    footerNote:
+      'Baseline: NIFTY 50 close of 25,660.25 (Dec 17, 2026) with all 50 constituents post-September 2026 rebalance. Weights and reference prices are approximate and normalized to 100% for interactive modeling — customize them anytime via Edit Data / CSV.',
+    csvFilename: 'nifty50-weights.csv',
+    stocks: NIFTY_STOCKS,
+    presets: NIFTY_PRESETS,
+  },
+  {
+    id: 'inco',
+    ticker: 'INCO',
+    name: 'Columbia India Consumer ETF',
+    shortName: 'INCO',
+    badgeSub: '29 · USD ETF',
+    kind: 'etf',
+    kindLabel: 'ETF',
+    defaultLevel: INCO_LEVEL,
+    levelStep: 0.01,
+    levelMin: 0.01,
+    levelMax: 100000,
+    levelPrefix: '$',
+    levelUnit: '',
+    levelUnitTitle: 'Price',
+    levelUnitHeader: 'USD',
+    levelLocale: 'en-US',
+    deltaDecimals: 2,
+    shortDeltaDecimals: 2,
+    sensDecimals: 3,
+    axisDecimals: 2,
+    minChartY: 0.25,
+    minBarMax: 0.1,
+    defaultTargetMove: 1,
+    targetStep: 0.25,
+    constituentCurrency: '₹',
+    constituentLocale: 'en-IN',
+    defaultSelected: 'ETERNAL',
+    defaultCompare: 'TITAN',
+    searchPlaceholder: 'Search symbol or company (e.g. ETERNAL)…',
+    addPlaceholder: 'Type symbol to add (e.g. TITAN)…',
+    csvPlaceholder: 'Or paste rows: Symbol,Weight,Price (e.g. ETERNAL,7.5,280)',
+    snapshotLabel: INCO_SNAPSHOT,
+    footerNote:
+      'Baseline: INCO (Columbia India Consumer ETF, tracking the Indxx India Consumer Index) close of $65.31 USD (Dec 17, 2026). Underlying Indian equities are priced in INR (USD/INR FX held constant). Weights are approximate and normalized to 100% across 29 core equity holdings from Columbia Threadneedle disclosures — import the official CSV via Edit Data / CSV anytime.',
+    csvFilename: 'inco-weights.csv',
+    stocks: INCO_STOCKS,
+    presets: INCO_PRESETS,
+  },
+];
+
+export const DEFAULT_FUND_ID = 'nifty50';
+
+export function getFundById(id) {
+  return FUNDS.find((f) => f.id === id) || FUNDS[0];
+}
+
+export function createFundFormatters(fund) {
+  const { levelPrefix, levelUnit, levelLocale, deltaDecimals, shortDeltaDecimals, sensDecimals, axisDecimals } =
+    fund;
+
+  const formatSignedWithUnit = (value, decimals, includeUnit = true) => {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return '—';
+    const rounded = Object.is(num, -0) || Math.abs(num) < Math.pow(10, -decimals) / 2 ? 0 : num;
+    const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
+    const formatted = formatNumber(Math.abs(rounded), decimals, levelLocale);
+    const suffix = includeUnit && levelUnit ? ` ${levelUnit}` : '';
+    const prefix = includeUnit ? levelPrefix : '';
+    return `${sign}${prefix}${formatted}${suffix}`;
+  };
+
+  return {
+    fundName: fund.shortName,
+    ticker: fund.ticker,
+    kindLabel: fund.kindLabel,
+    unitLabel: fund.levelUnitHeader,
+    minChartY: fund.minChartY,
+    minBarMax: fund.minBarMax,
+    sectorColors: SECTOR_COLORS,
+    formatValue: (v, decimals = 2) => {
+      const num = Number(v);
+      if (!Number.isFinite(num)) return '—';
+      return `${levelPrefix}${formatNumber(num, decimals, levelLocale)}`;
+    },
+    formatDelta: (v, decimals = deltaDecimals) => formatSignedWithUnit(v, decimals, true),
+    formatDeltaBare: (v, decimals = deltaDecimals) =>
+      levelPrefix
+        ? formatSignedWithUnit(v, decimals, true)
+        : formatSigned(v, decimals, '', levelLocale),
+    formatDeltaShort: (v) => formatSignedWithUnit(v, shortDeltaDecimals, true),
+    formatDeltaShortBare: (v) =>
+      levelPrefix
+        ? formatSignedWithUnit(v, shortDeltaDecimals, true)
+        : formatSigned(v, shortDeltaDecimals, '', levelLocale),
+    formatSens: (v) => {
+      const num = Number(v);
+      if (!Number.isFinite(num)) return '—';
+      const formatted = formatNumber(num, sensDecimals, levelLocale);
+      return levelUnit ? `${formatted} ${levelUnit}` : `${levelPrefix}${formatted}`;
+    },
+    formatSensSigned: (v) => formatSignedWithUnit(v, sensDecimals, true),
+    formatAxis: (v) => {
+      if (v === 0) return levelPrefix ? `${levelPrefix}0` : '0';
+      return formatSignedWithUnit(v, axisDecimals, Boolean(levelPrefix));
+    },
+  };
+}
