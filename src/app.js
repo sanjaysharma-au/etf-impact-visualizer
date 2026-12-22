@@ -22,7 +22,7 @@ import {
   renderTreemap,
 } from './charts/svgCharts.js';
 import { createStockDetailController } from './views/stockDetail.js';
-import { createIndiaDashboardController } from './views/indiaDashboard.js';
+import { createMacroDashboardController } from './views/macroDashboard.js';
 
 function createInitialFundState(fund) {
   return {
@@ -50,8 +50,9 @@ function escapeHtml(str) {
 const state = {
   activeFundId: DEFAULT_FUND_ID,
   fundStates: Object.fromEntries(FUNDS.map((f) => [f.id, createInitialFundState(f)])),
-  route: 'home', // 'home' | 'stock'
+  route: 'home', // 'home' | 'stock' | 'macro'
   detailSymbol: null,
+  macroCountry: 'india', // 'india' | 'us' | 'aus'
   mode: 'single', // 'single' | 'scenario'
   inputUnit: 'pct', // 'pct' | 'price'
   explorerTab: 'treemap', // 'treemap' | 'ranking' | 'sectors' | 'table'
@@ -84,7 +85,7 @@ const els = {
   baseIndexPrefix: document.getElementById('baseIndexPrefix'),
   baseIndexInput: document.getElementById('baseIndexInput'),
   compareFundBtn: document.getElementById('compareFundBtn'),
-  openIndiaDashboardBtn: document.getElementById('openIndiaDashboardBtn'),
+  macroNavSwitcher: document.getElementById('macroNavSwitcher'),
   openDataModalBtn: document.getElementById('openDataModalBtn'),
   resetAllBtn: document.getElementById('resetAllBtn'),
   modeBar: document.getElementById('modeBar'),
@@ -97,7 +98,7 @@ const els = {
   singleView: document.getElementById('singleView'),
   scenarioView: document.getElementById('scenarioView'),
   stockDetailView: document.getElementById('stockDetailView'),
-  indiaDashboardView: document.getElementById('indiaDashboardView'),
+  macroDashboardView: document.getElementById('macroDashboardView'),
   footerNote: document.getElementById('footerNote'),
 
   // Single-stock controls
@@ -968,20 +969,24 @@ const stockDetail = createStockDetailController({
   onHoverTooltip: handleTooltip,
 });
 
-const indiaDashboard = createIndiaDashboardController({
-  rootEl: els.indiaDashboardView,
+const macroDashboard = createMacroDashboardController({
+  rootEl: els.macroDashboardView,
   onBack: () => navigateHome(),
-  onCompareNifty: () => navigateToStock('NIFTY50'),
+  onSwitchCountry: (country) => navigateToMacro(country),
+  onCompareBenchmark: (benchmarkId) => navigateToStock(benchmarkId),
   onHoverTooltip: handleTooltip,
 });
 
-function navigateToIndia({ pushHash = true } = {}) {
+function navigateToMacro(country = 'india', { pushHash = true } = {}) {
+  const valid = country === 'us' || country === 'aus' ? country : 'india';
   handleTooltip(null, null);
-  state.route = 'india';
-  if (pushHash && window.location.hash !== '#/india') {
-    window.location.hash = '#/india';
+  state.route = 'macro';
+  state.macroCountry = valid;
+  const targetHash = `#/${valid}`;
+  if (pushHash && window.location.hash !== targetHash) {
+    window.location.hash = targetHash;
   }
-  indiaDashboard.open();
+  macroDashboard.open(valid);
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1014,8 +1019,9 @@ function navigateHome({ pushHash = true } = {}) {
 
 function syncRouteFromHash() {
   const hash = window.location.hash || '';
-  if (/^#\/india(?:[/?#]|$)/i.test(hash)) {
-    navigateToIndia({ pushHash: false });
+  const macroMatch = hash.match(/^#\/(india|us|aus)(?:[/?#]|$)/i);
+  if (macroMatch) {
+    navigateToMacro(macroMatch[1].toLowerCase(), { pushHash: false });
     return;
   }
   const match = hash.match(/^#\/(?:stock|etf)\/([^/?#]+)/i);
@@ -1044,17 +1050,22 @@ function render() {
   }
 
   const isStockRoute = state.route === 'stock';
-  const isIndiaRoute = state.route === 'india';
-  const isHomeRoute = !isStockRoute && !isIndiaRoute;
+  const isMacroRoute = state.route === 'macro';
+  const isHomeRoute = !isStockRoute && !isMacroRoute;
   const isSingle = state.mode === 'single';
 
   els.modeBar.hidden = !isHomeRoute;
   els.singleView.hidden = !isHomeRoute || !isSingle;
   els.scenarioView.hidden = !isHomeRoute || isSingle;
   els.stockDetailView.hidden = !isStockRoute;
-  els.indiaDashboardView.hidden = !isIndiaRoute;
+  els.macroDashboardView.hidden = !isMacroRoute;
   els.compareFundBtn.hidden = isStockRoute && state.detailSymbol === getFundAssetId(fund.id);
-  els.openIndiaDashboardBtn.classList.toggle('is-active', isIndiaRoute);
+
+  els.macroNavSwitcher.querySelectorAll('[data-macro-country]').forEach((btn) => {
+    const active = isMacroRoute && btn.getAttribute('data-macro-country') === state.macroCountry;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
 
   els.modeSingleBtn.classList.toggle('is-active', isSingle);
   els.modeSingleBtn.setAttribute('aria-selected', String(isSingle));
@@ -1064,9 +1075,8 @@ function render() {
   updateBadges();
   updateResetVisibility();
 
-  if (isIndiaRoute) {
-    els.footerNote.textContent =
-      'India Market Pulse (NIFTY 50, BANK NIFTY, India VIX, USD/INR, Brent) fetches live quotes from Yahoo Finance via /api/india-macro. Macro & fiscal series reflect December 2026 provisional releases from Ministry of Finance / GSTN, CBDT, Ministry of Commerce / PIB, MoSPI, RBI, NPCI, and NSE; intermediate historical points are smoothly calibrated.';
+  if (isMacroRoute) {
+    els.footerNote.textContent = macroDashboard.getFooterNote();
   } else if (isStockRoute) {
     els.footerNote.textContent =
       'Live historical closing prices and FX rates (USD/INR, USD/AUD, AUD/INR) are fetched from Yahoo Finance via /api/history (15-minute server cache) with automatic modeled fallback when offline. Raw mode compares native currencies; USD, AUD, and INR modes convert every series date-by-date using historical FX rates.';
@@ -1086,7 +1096,7 @@ function switchFund(nextFundId) {
   const changed = nextFundId !== state.activeFundId;
   state.activeFundId = nextFundId;
   handleTooltip(null, null);
-  if (state.route === 'stock' || state.route === 'india') {
+  if (state.route === 'stock' || state.route === 'macro') {
     state.route = 'home';
     if (window.location.hash && window.location.hash !== '#/') {
       window.location.hash = '#/';
@@ -1122,10 +1132,16 @@ function bindEvents() {
     navigateToStock(getFundAssetId(getActiveFund().id));
   });
 
-  // Open India Macro & Market Indicators dashboard
-  els.openIndiaDashboardBtn.addEventListener('click', () => {
-    if (state.route === 'india') navigateHome();
-    else navigateToIndia();
+  // Open Macro & Market Indicators dashboards (India / US / AUS)
+  els.macroNavSwitcher.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-macro-country]');
+    if (!btn) return;
+    const country = btn.getAttribute('data-macro-country');
+    if (state.route === 'macro' && state.macroCountry === country) {
+      navigateHome();
+    } else {
+      navigateToMacro(country);
+    }
   });
 
   // Browser back/forward hash routing

@@ -45,9 +45,12 @@
             Compare NIFTY 50 →
           </button>
 
-          <button id="openIndiaDashboardBtn" class="btn btn-secondary india-nav-btn" type="button" title="Open India Macro, Fiscal, Trade & Valuation Dashboard">
-            India Macro
-          </button>
+          <div class="macro-nav-pill" id="macroNavSwitcher" role="tablist" aria-label="Macro dashboards">
+            <span class="macro-nav-label">MACRO</span>
+            <button class="macro-nav-seg" data-macro-country="india" type="button" role="tab" aria-selected="false">India</button>
+            <button class="macro-nav-seg" data-macro-country="us" type="button" role="tab" aria-selected="false">US</button>
+            <button class="macro-nav-seg" data-macro-country="aus" type="button" role="tab" aria-selected="false">AUS</button>
+          </div>
 
           <button id="openDataModalBtn" class="btn btn-secondary" type="button">
             Edit Data / CSV
@@ -543,46 +546,47 @@
         </article>
       </main>
 
-      <!-- Main Workspace: INDIA MACRO & INDICATORS DASHBOARD -->
-      <main id="indiaDashboardView" class="india-dashboard-view" hidden>
+      <!-- Main Workspace: MULTI-COUNTRY MACRO & INDICATORS DASHBOARD -->
+      <main id="macroDashboardView" class="india-dashboard-view" hidden>
         <div class="stock-nav-bar">
           <div class="stock-nav-left">
-            <button id="indiaBackBtn" class="btn btn-secondary compact" type="button">
+            <button id="macroBackBtn" class="btn btn-secondary compact" type="button">
               ← Back to Simulator
             </button>
             <div class="india-title-group">
-              <h2 class="india-page-title">India Macro &amp; Market Indicators</h2>
-              <span class="india-page-sub">GST · Direct Tax · Exports · NIFTY P/E &amp; Earnings · High-Frequency Data</span>
+              <h2 id="macroPageTitle" class="india-page-title">India Macro &amp; Market Indicators</h2>
+              <span id="macroPageSub" class="india-page-sub">GST · Direct Tax · Exports · NIFTY P/E &amp; Earnings · High-Frequency Data</span>
             </div>
           </div>
           <div class="stock-nav-right">
-            <span id="indiaLiveBadge" class="data-source-badge is-loading">Loading live market pulse…</span>
-            <button id="indiaCompareNiftyBtn" class="btn btn-primary compact" type="button">
+            <span id="macroLiveBadge" class="data-source-badge is-loading">Loading live market pulse…</span>
+            <button id="macroCompareBenchBtn" class="btn btn-primary compact" type="button">
               Compare NIFTY 50 →
             </button>
           </div>
         </div>
 
-        <!-- Category Filter Bar -->
+        <!-- Country & Category Filter Bar -->
         <div class="india-filter-bar">
-          <div id="indiaCategoryTabs" class="segmented" role="tablist" aria-label="Indicator categories">
+          <div id="macroCountrySwitcher" class="segmented macro-country-switcher" role="tablist" aria-label="Select country macro dashboard"></div>
+          <div id="macroCategoryTabs" class="segmented" role="tablist" aria-label="Indicator categories">
             <button class="seg-btn is-active" data-macro-cat="all" role="tab" aria-selected="true" type="button">All</button>
-            <button class="seg-btn" data-macro-cat="valuation" role="tab" aria-selected="false" type="button">NIFTY P/E &amp; EPS</button>
-            <button class="seg-btn" data-macro-cat="fiscal" role="tab" aria-selected="false" type="button">GST &amp; Taxes</button>
+            <button class="seg-btn" data-macro-cat="valuation" role="tab" aria-selected="false" type="button">P/E &amp; EPS</button>
+            <button class="seg-btn" data-macro-cat="fiscal" role="tab" aria-selected="false" type="button">Fiscal &amp; Taxes</button>
             <button class="seg-btn" data-macro-cat="exports" role="tab" aria-selected="false" type="button">Exports</button>
             <button class="seg-btn" data-macro-cat="hf" role="tab" aria-selected="false" type="button">High-Frequency</button>
           </div>
         </div>
 
         <!-- Live Market Pulse Strip -->
-        <section id="indiaPulseStrip" class="pulse-strip" aria-label="Live India market pulse"></section>
+        <section id="macroPulseStrip" class="pulse-strip" aria-label="Live market pulse"></section>
 
-        <!-- Section 1: NIFTY 50 Valuation & Earnings -->
+        <!-- Section 1: Valuation & Earnings -->
         <section class="macro-section" data-macro-section="valuation">
           <div class="macro-section-head">
             <div>
-              <h3>NIFTY 50 Valuation &amp; Earnings</h3>
-              <p class="panel-sub">Trailing consolidated P/E, P/B, Dividend Yield, and TTM EPS (updated with live index level)</p>
+              <h3 id="macroValuationTitle">NIFTY 50 Valuation &amp; Earnings</h3>
+              <p id="macroValuationSub" class="panel-sub"></p>
             </div>
           </div>
           <div id="valuationKpiGrid" class="kpi-grid"></div>
@@ -590,8 +594,8 @@
             <article class="panel chart-panel">
               <div class="panel-header">
                 <div>
-                  <h2>NIFTY 50 P/E Ratio (5Y History)</h2>
-                  <p class="panel-sub">Shaded green band = 19×–24× historical fair range</p>
+                  <h2 id="macroPeChartTitle">P/E Ratio (5Y History)</h2>
+                  <p id="macroPeChartSub" class="panel-sub"></p>
                 </div>
               </div>
               <div id="niftyPeChart" class="chart-container"></div>
@@ -599,8 +603,8 @@
             <article class="panel chart-panel">
               <div class="panel-header">
                 <div>
-                  <h2>NIFTY 50 Earnings (TTM EPS, ₹)</h2>
-                  <p class="panel-sub">Semi-annual / annual trailing EPS trajectory · hover for YoY %</p>
+                  <h2 id="macroEpsChartTitle">Earnings (TTM EPS)</h2>
+                  <p id="macroEpsChartSub" class="panel-sub"></p>
                 </div>
               </div>
               <div id="niftyEpsChart" class="chart-container"></div>
@@ -608,12 +612,12 @@
           </div>
         </section>
 
-        <!-- Section 2: GST & Direct Tax Collections -->
+        <!-- Section 2: Fiscal & Tax Collections -->
         <section class="macro-section" data-macro-section="fiscal">
           <div class="macro-section-head">
             <div>
-              <h3>GST &amp; Direct Tax Collections</h3>
-              <p class="panel-sub">Monthly gross GST receipts (₹ Lakh Cr) and CBDT direct tax progress for FY27</p>
+              <h3 id="macroFiscalTitle">GST &amp; Direct Tax Collections</h3>
+              <p id="macroFiscalSub" class="panel-sub"></p>
             </div>
           </div>
           <div id="fiscalKpiGrid" class="kpi-grid"></div>
@@ -621,8 +625,8 @@
             <article class="panel chart-panel">
               <div class="panel-header">
                 <div>
-                  <h2>Monthly Gross GST Collections</h2>
-                  <p class="panel-sub">Green bars = FY27 (Apr–Nov) · Dashed line = ₹2.0L Cr milestone</p>
+                  <h2 id="macroFiscalMonthlyTitle">Monthly Collections</h2>
+                  <p id="macroFiscalMonthlySub" class="panel-sub"></p>
                 </div>
               </div>
               <div id="gstMonthlyChart" class="chart-container"></div>
@@ -630,8 +634,8 @@
             <article class="panel chart-panel">
               <div class="panel-header">
                 <div>
-                  <h2>Annual Net Direct Tax (₹ Lakh Cr)</h2>
-                  <p class="panel-sub">FY22–FY26 full year vs FY27 YTD (as of Dec 17, 2026)</p>
+                  <h2 id="macroFiscalAnnualTitle">Annual Receipts</h2>
+                  <p id="macroFiscalAnnualSub" class="panel-sub"></p>
                 </div>
               </div>
               <div id="directTaxChart" class="chart-container"></div>
@@ -644,8 +648,8 @@
         <section class="macro-section" data-macro-section="exports">
           <div class="macro-section-head">
             <div>
-              <h3>India Exports &amp; External Trade</h3>
-              <p class="panel-sub">Merchandise and services exports in USD billions (Ministry of Commerce / PIB)</p>
+              <h3 id="macroExportsTitle">Exports &amp; External Trade</h3>
+              <p id="macroExportsSub" class="panel-sub"></p>
             </div>
           </div>
           <div id="exportsKpiGrid" class="kpi-grid"></div>
@@ -653,8 +657,8 @@
             <article class="panel chart-panel">
               <div class="panel-header">
                 <div>
-                  <h2>Monthly Exports: Merchandise + Services</h2>
-                  <p class="panel-sub">Darker bars = FY27 (Apr–Nov 2026) · hover for split &amp; YoY %</p>
+                  <h2 id="macroExportsMonthlyTitle">Monthly Exports</h2>
+                  <p id="macroExportsMonthlySub" class="panel-sub"></p>
                 </div>
               </div>
               <div id="exportsMonthlyChart" class="chart-container"></div>
@@ -662,8 +666,8 @@
             <article class="panel chart-panel">
               <div class="panel-header">
                 <div>
-                  <h2>Top Merchandise Export Drivers</h2>
-                  <p class="panel-sub">FY27 YTD YoY growth rate and share of merchandise exports</p>
+                  <h2 id="macroDriversTitle">Export Drivers (Positive &amp; Negative)</h2>
+                  <p id="macroDriversSub" class="panel-sub"></p>
                 </div>
               </div>
               <div id="exportDriversList" class="export-drivers-list"></div>
@@ -675,8 +679,8 @@
         <section class="macro-section" data-macro-section="hf">
           <div class="macro-section-head">
             <div>
-              <h3>High-Frequency Economic Indicators</h3>
-              <p class="panel-sub">Growth, industrial output, PMIs, digital payments, inflation vs policy rate, and external buffers</p>
+              <h3 id="macroHfTitle">High-Frequency Economic Indicators</h3>
+              <p id="macroHfSub" class="panel-sub"></p>
             </div>
           </div>
           <div id="hfSparklineGrid" class="hf-grid"></div>

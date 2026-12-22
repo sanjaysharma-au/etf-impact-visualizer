@@ -169,16 +169,39 @@ async function handleHistoryApi(reqUrl, res) {
   });
 }
 
-const INDIA_MACRO_TICKERS = {
-  NIFTY50: '^NSEI',
-  BANKNIFTY: '^NSEBANK',
-  INDIAVIX: '^INDIAVIX',
-  USDINR: 'INR=X',
-  BRENT: 'BZ=F',
+const MACRO_TICKERS_BY_COUNTRY = {
+  india: {
+    NIFTY50: '^NSEI',
+    BANKNIFTY: '^NSEBANK',
+    INDIAVIX: '^INDIAVIX',
+    USDINR: 'INR=X',
+    BRENT: 'BZ=F',
+  },
+  us: {
+    SP500: '^GSPC',
+    NASDAQ100: '^NDX',
+    VIX: '^VIX',
+    US10Y: '^TNX',
+    DXY: 'DX-Y.NYB',
+  },
+  aus: {
+    ASX200: '^AXJO',
+    ASXFIN: '^AXFJ',
+    ASXMAT: '^AXMJ',
+    AUDUSD: 'AUDUSD=X',
+    GOLD: 'GC=F',
+  },
 };
 
-async function handleIndiaMacroApi(res) {
-  const entries = Object.entries(INDIA_MACRO_TICKERS);
+async function handleMacroApi(countryKey, res) {
+  const key = String(countryKey || 'india').trim().toLowerCase();
+  const tickerMap = MACRO_TICKERS_BY_COUNTRY[key];
+  if (!tickerMap) {
+    sendJson(res, 400, { ok: false, error: `Unsupported country "${key}". Use india, us, or aus.` });
+    return;
+  }
+
+  const entries = Object.entries(tickerMap);
   const cfg = { yRange: '1mo', yInterval: '1d', isWeekly: false, isMonthly: false };
   const results = await Promise.allSettled(
     entries.map(([, ySym]) => fetchYahooSeries(ySym, cfg))
@@ -187,16 +210,17 @@ async function handleIndiaMacroApi(res) {
   const tickers = {};
   let okCount = 0;
   for (let i = 0; i < entries.length; i += 1) {
-    const [key] = entries[i];
+    const [tickerKey] = entries[i];
     const r = results[i];
     if (r.status === 'fulfilled' && r.value.length > 0) {
       const series = r.value;
       const last = series[series.length - 1];
       const prev = series.length >= 2 ? series[series.length - 2] : last;
       const first = series[0];
-      tickers[key] = {
-        price: Number(last.price.toFixed(2)),
-        prevClose: Number(prev.price.toFixed(2)),
+      const dec = tickerKey === 'AUDUSD' ? 3 : 2;
+      tickers[tickerKey] = {
+        price: Number(last.price.toFixed(dec)),
+        prevClose: Number(prev.price.toFixed(dec)),
         change1dPct: prev.price > 0 ? Number((((last.price / prev.price) - 1) * 100).toFixed(2)) : 0,
         change1mPct: first.price > 0 ? Number((((last.price / first.price) - 1) * 100).toFixed(2)) : 0,
         asOf: last.date,
@@ -206,12 +230,13 @@ async function handleIndiaMacroApi(res) {
   }
 
   if (okCount === 0) {
-    sendJson(res, 502, { ok: false, error: 'Unable to fetch India macro pulse from Yahoo Finance.' });
+    sendJson(res, 502, { ok: false, error: `Unable to fetch ${key} macro pulse from Yahoo Finance.` });
     return;
   }
 
   sendJson(res, 200, {
     ok: true,
+    country: key,
     source: 'yahoo',
     tickers,
   });
@@ -240,7 +265,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/india-macro') {
-      await handleIndiaMacroApi(res);
+      await handleMacroApi('india', res);
+      return;
+    }
+
+    if (pathname === '/api/macro') {
+      await handleMacroApi(reqUrl.searchParams.get('country') || 'india', res);
       return;
     }
 

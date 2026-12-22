@@ -55,6 +55,18 @@ describe('India Exports dataset integrity', () => {
     assert.ok(Math.abs(merchSum - EXPORTS_DATA.fy27Ytd.merchandiseB) < 0.15);
     assert.ok(Math.abs(svcSum - EXPORTS_DATA.fy27Ytd.servicesB) < 0.15);
   });
+
+  it('lists valid positive and negative merchandise export drivers', () => {
+    assert.equal(EXPORTS_DATA.topSectors.length, 5);
+    for (const s of EXPORTS_DATA.topSectors) {
+      assert.ok(s.yoyPct > 0 && s.sharePct > 0, `Expected positive driver for ${s.sector}`);
+    }
+
+    assert.equal(EXPORTS_DATA.negativeSectors.length, 5);
+    for (const s of EXPORTS_DATA.negativeSectors) {
+      assert.ok(s.yoyPct < 0 && s.sharePct > 0, `Expected negative driver for ${s.sector}`);
+    }
+  });
 });
 
 describe('NIFTY 50 valuation & implied P/E calculator', () => {
@@ -80,8 +92,12 @@ describe('NIFTY 50 valuation & implied P/E calculator', () => {
 });
 
 describe('High-frequency economic indicators', () => {
-  it('contains all 6 indicators with non-empty numeric series', () => {
-    assert.equal(HIGH_FREQUENCY_INDICATORS.length, 6);
+  it('contains all 12 India indicators including auto, EV, jewellery, power, air, and credit', () => {
+    assert.equal(HIGH_FREQUENCY_INDICATORS.length, 12);
+    const ids = new Set(HIGH_FREQUENCY_INDICATORS.map((i) => i.id));
+    for (const req of ['gdp', 'iip', 'pmi', 'upi', 'cpi_repo', 'forex', 'auto_sales', 'ev_sales', 'jewellery', 'power_demand', 'air_traffic', 'credit_growth']) {
+      assert.ok(ids.has(req), `Missing India HFI ${req}`);
+    }
     for (const ind of HIGH_FREQUENCY_INDICATORS) {
       assert.ok(ind.series.length >= 6, `${ind.id} series too short`);
       assert.ok(ind.series.every((pt) => Number.isFinite(pt.value)));
