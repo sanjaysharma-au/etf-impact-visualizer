@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  DIRECT_TAX_DATA,
+  EXPORTS_DATA,
+  GST_DATA,
+  HIGH_FREQUENCY_INDICATORS,
+  NIFTY_VALUATION,
+  calcImpliedNiftyValuation,
+} from '../src/data/indiaIndicators.js';
+
+describe('India GST dataset integrity', () => {
+  it('sums Apr–Nov FY27 monthly gross GST to reported cumulative total', () => {
+    const fy27Months = GST_DATA.monthly.filter((m) => m.isFy27);
+    assert.equal(fy27Months.length, 8);
+    const sum = fy27Months.reduce((acc, m) => acc + m.gross, 0);
+    assert.ok(
+      Math.abs(sum - GST_DATA.fy27CumulativeLCr) < 0.05,
+      `Expected ~${GST_DATA.fy27CumulativeLCr}, got ${sum.toFixed(2)}`
+    );
+    for (const m of GST_DATA.monthly) {
+      assert.ok(m.gross > 0 && m.net > 0 && m.net < m.gross, `Invalid GST row ${m.label}`);
+    }
+  });
+});
+
+describe('India Direct Tax dataset integrity', () => {
+  it('reconciles gross, refunds, net, and component composition', () => {
+    const netCalc = DIRECT_TAX_DATA.grossLCr - DIRECT_TAX_DATA.refundsLCr;
+    assert.ok(Math.abs(netCalc - DIRECT_TAX_DATA.netLCr) < 0.02);
+
+    const compSum = DIRECT_TAX_DATA.composition.reduce((s, c) => s + c.valueLCr, 0);
+    assert.ok(
+      Math.abs(compSum - DIRECT_TAX_DATA.netLCr) < 0.02,
+      `Composition sum ${compSum} !== net ${DIRECT_TAX_DATA.netLCr}`
+    );
+  });
+});
+
+describe('India Exports dataset integrity', () => {
+  it('reconciles FY26 and FY27 YTD totals and monthly Apr–Nov sums', () => {
+    assert.ok(
+      Math.abs(EXPORTS_DATA.fy26.merchandiseB + EXPORTS_DATA.fy26.servicesB - EXPORTS_DATA.fy26.totalB) < 0.05
+    );
+    assert.ok(
+      Math.abs(
+        EXPORTS_DATA.fy27Ytd.merchandiseB + EXPORTS_DATA.fy27Ytd.servicesB - EXPORTS_DATA.fy27Ytd.totalB
+      ) < 0.05
+    );
+
+    const fy27Months = EXPORTS_DATA.monthly.filter((m) => m.isFy27);
+    assert.equal(fy27Months.length, 8);
+    const merchSum = fy27Months.reduce((s, m) => s + m.merchandiseB, 0);
+    const svcSum = fy27Months.reduce((s, m) => s + m.servicesB, 0);
+    assert.ok(Math.abs(merchSum - EXPORTS_DATA.fy27Ytd.merchandiseB) < 0.15);
+    assert.ok(Math.abs(svcSum - EXPORTS_DATA.fy27Ytd.servicesB) < 0.15);
+  });
+});
+
+describe('NIFTY 50 valuation & implied P/E calculator', () => {
+  it('has valid historical P/E and EPS arrays', () => {
+    assert.ok(NIFTY_VALUATION.peHistory.length >= 20);
+    assert.ok(NIFTY_VALUATION.epsHistory.length >= 8);
+    assert.ok(NIFTY_VALUATION.eps > 0 && NIFTY_VALUATION.pe > 0);
+  });
+
+  it('computes implied P/E, earnings yield, and valuation zone correctly', () => {
+    const eps = NIFTY_VALUATION.eps;
+    const fair = calcImpliedNiftyValuation(eps * 21);
+    assert.ok(Math.abs(fair.pe - 21) < 1e-6);
+    assert.ok(Math.abs(fair.earningsYieldPct - 100 / 21) < 1e-6);
+    assert.equal(fair.zoneLabel, 'Fair Value');
+
+    const cheap = calcImpliedNiftyValuation(eps * 17);
+    assert.equal(cheap.zoneLabel, 'Value Zone');
+
+    const rich = calcImpliedNiftyValuation(eps * 26);
+    assert.equal(rich.zoneLabel, 'Elevated');
+  });
+});
+
+describe('High-frequency economic indicators', () => {
+  it('contains all 6 indicators with non-empty numeric series', () => {
+    assert.equal(HIGH_FREQUENCY_INDICATORS.length, 6);
+    for (const ind of HIGH_FREQUENCY_INDICATORS) {
+      assert.ok(ind.series.length >= 6, `${ind.id} series too short`);
+      assert.ok(ind.series.every((pt) => Number.isFinite(pt.value)));
+      if (ind.secondarySeries) {
+        assert.equal(ind.secondarySeries.length, ind.series.length);
+      }
+    }
+  });
+});

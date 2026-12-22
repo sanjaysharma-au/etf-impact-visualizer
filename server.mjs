@@ -2,12 +2,220 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FX_YAHOO_SYMBOLS, getYahooSymbol } from './src/data/marketHistory.js';
+import { alignMarketSeries, snapToMonthStart, snapToTradingWeekMonday } from './src/engine/performance.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 4173);
+
+const RANGE_MAP = {
+  '1M': { yRange: '1mo', yInterval: '1d', isWeekly: false, isMonthly: false },
+  '3M': { yRange: '3mo', yInterval: '1d', isWeekly: false, isMonthly: false },
+  '6M': { yRange: '6mo', yInterval: '1d', isWeekly: false, isMonthly: false },
+  YTD: { yRange: 'ytd', yInterval: '1d', isWeekly: false, isMonthly: false },
+  '1Y': { yRange: '1y', yInterval: '1d', isWeekly: false, isMonthly: false },
+  '3Y': { yRange: '3y', yInterval: '1wk', isWeekly: true, isMonthly: false },
+  '5Y': { yRange: '5y', yInterval: '1wk', isWeekly: true, isMonthly: false },
+  '7Y': { yRange: '7y', yInterval: '1wk', isWeekly: true, isMonthly: false },
+  '10Y': { yRange: '10y', yInterval: '1wk', isWeekly: true, isMonthly: false },
+  MAX: { yRange: 'max', yInterval: '1mo', isWeekly: false, isMonthly: true },
+};
+
+const CACHE_TTL_MS = 15 * 60 * 1000;
+const yahooCache = new Map(); // key -> { ts, data }
+
+async function fetchYahooSeries(yahooSymbol, { yRange, yInterval, isWeekly, isMonthly }) {
+  const key = `${yahooSymbol}|${yRange}|${yInterval}`;
+  const cached = yahooCache.get(key);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${yRange}&interval=${yInterval}`;
+  const resp = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!resp.ok) {
+    throw new Error(`Yahoo HTTP ${resp.status} for ${yahooSymbol}`);
+  }
+  const json = await resp.json();
+  const result = json?.chart?.result?.[0];
+  if (!result) {
+    throw new Error(`No chart result for ${yahooSymbol}`);
+  }
+
+  const gmtoffset = Number(result.meta?.gmtoffset) || 0;
+  const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
+  const closes = result.indicators?.quote?.[0]?.close || [];
+
+  // Deduplicate identical calendar dates keeping the latest positive close
+  const byDate = new Map();
+  for (let i = 0; i < timestamps.length; i += 1) {
+    const close = Number(closes[i]);
+    if (!Number.isFinite(close) || close <= 0) continue;
+    let date = new Date((timestamps[i] + gmtoffset) * 1000).toISOString().slice(0, 10);
+    if (isWeekly) {
+      date = snapToTradingWeekMonday(date);
+    } else if (isMonthly) {
+      date = snapToMonthStart(date);
+    }
+    byDate.set(date, close);
+  }
+
+  const data = Array.from(byDate.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, price]) => ({ date, price }));
+
+  if (!data.length) {
+    throw new Error(`No valid close prices for ${yahooSymbol}`);
+  }
+
+  yahooCache.set(key, { ts: Date.now(), data });
+  return data;
+}
+
+function sendJson(res, status, payload) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-cache',
+  });
+  res.end(JSON.stringify(payload));
+}
+
+async function handleHistoryApi(reqUrl, res) {
+  const rawSymbols = reqUrl.searchParams.get('symbols') || '';
+  const requested = Array.from(
+    new Set(
+      rawSymbols
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 8);
+
+  if (!requested.length) {
+    sendJson(res, 400, { ok: false, error: 'Missing symbols query parameter.' });
+    return;
+  }
+
+  const rangeKey = (reqUrl.searchParams.get('range') || '1Y').toUpperCase();
+  const cfg = RANGE_MAP[rangeKey] || RANGE_MAP['1Y'];
+  const normalizedRange = RANGE_MAP[rangeKey] ? rangeKey : '1Y';
+
+  const assetPromises = requested.map((id) => fetchYahooSeries(getYahooSymbol(id), cfg));
+  const [fxInrResult, fxAudResult, ...assetResults] = await Promise.allSettled([
+    fetchYahooSeries(FX_YAHOO_SYMBOLS.usdInr, cfg),
+    fetchYahooSeries(FX_YAHOO_SYMBOLS.usdAud, cfg),
+    ...assetPromises,
+  ]);
+
+  if (fxInrResult.status !== 'fulfilled' || fxAudResult.status !== 'fulfilled') {
+    sendJson(res, 502, {
+      ok: false,
+      error: 'Unable to fetch live FX rates from Yahoo Finance.',
+    });
+    return;
+  }
+
+  const rawSeriesById = {};
+  const missing = [];
+  for (let i = 0; i < requested.length; i += 1) {
+    const id = requested[i];
+    const r = assetResults[i];
+    if (r.status === 'fulfilled' && r.value.length > 0) {
+      rawSeriesById[id] = r.value;
+    } else {
+      missing.push(id);
+    }
+  }
+
+  if (Object.keys(rawSeriesById).length === 0) {
+    sendJson(res, 502, {
+      ok: false,
+      error: 'Unable to fetch requested symbols from Yahoo Finance.',
+      missing,
+    });
+    return;
+  }
+
+  const aligned = alignMarketSeries({
+    rawSeriesById,
+    fxInrSeries: fxInrResult.value,
+    fxAudSeries: fxAudResult.value,
+  });
+
+  if (!aligned.dates.length) {
+    sendJson(res, 502, {
+      ok: false,
+      error: 'Insufficient overlapping historical data for requested symbols.',
+      missing,
+    });
+    return;
+  }
+
+  sendJson(res, 200, {
+    ok: true,
+    source: 'yahoo',
+    range: normalizedRange,
+    interval: cfg.yInterval,
+    dates: aligned.dates,
+    fxSeries: aligned.fxSeries,
+    series: aligned.pricesById,
+    missing,
+  });
+}
+
+const INDIA_MACRO_TICKERS = {
+  NIFTY50: '^NSEI',
+  BANKNIFTY: '^NSEBANK',
+  INDIAVIX: '^INDIAVIX',
+  USDINR: 'INR=X',
+  BRENT: 'BZ=F',
+};
+
+async function handleIndiaMacroApi(res) {
+  const entries = Object.entries(INDIA_MACRO_TICKERS);
+  const cfg = { yRange: '1mo', yInterval: '1d', isWeekly: false, isMonthly: false };
+  const results = await Promise.allSettled(
+    entries.map(([, ySym]) => fetchYahooSeries(ySym, cfg))
+  );
+
+  const tickers = {};
+  let okCount = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const [key] = entries[i];
+    const r = results[i];
+    if (r.status === 'fulfilled' && r.value.length > 0) {
+      const series = r.value;
+      const last = series[series.length - 1];
+      const prev = series.length >= 2 ? series[series.length - 2] : last;
+      const first = series[0];
+      tickers[key] = {
+        price: Number(last.price.toFixed(2)),
+        prevClose: Number(prev.price.toFixed(2)),
+        change1dPct: prev.price > 0 ? Number((((last.price / prev.price) - 1) * 100).toFixed(2)) : 0,
+        change1mPct: first.price > 0 ? Number((((last.price / first.price) - 1) * 100).toFixed(2)) : 0,
+        asOf: last.date,
+      };
+      okCount += 1;
+    }
+  }
+
+  if (okCount === 0) {
+    sendJson(res, 502, { ok: false, error: 'Unable to fetch India macro pulse from Yahoo Finance.' });
+    return;
+  }
+
+  sendJson(res, 200, {
+    ok: true,
+    source: 'yahoo',
+    tickers,
+  });
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -25,6 +233,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
     let pathname = decodeURIComponent(reqUrl.pathname);
+
+    if (pathname === '/api/history') {
+      await handleHistoryApi(reqUrl, res);
+      return;
+    }
+
+    if (pathname === '/api/india-macro') {
+      await handleIndiaMacroApi(res);
+      return;
+    }
 
     if (pathname === '/') {
       pathname = '/index.html';

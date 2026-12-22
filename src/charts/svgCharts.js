@@ -547,7 +547,7 @@ export function renderTreemap(container, opts) {
           <div class="tt-row"><span>${weightHeading}</span><strong>${item.effectiveWeightPct.toFixed(2)}%</strong></div>
           <div class="tt-row"><span>Per +1% move</span><strong>${escapeHtml(fmt.formatSensSigned(item.pointsPer1Pct))}</strong></div>
           ${moveRow}
-          <div class="tt-hint">${mode === 'scenario' ? 'Click to add / edit move' : 'Click to inspect stock'}</div>
+          <div class="tt-hint">${mode === 'scenario' ? 'Click to add / edit move' : 'Click to compare performance & currencies'}</div>
         `
       );
     });

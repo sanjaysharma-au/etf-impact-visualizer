@@ -21,6 +21,8 @@ import {
   renderSensitivityChart,
   renderTreemap,
 } from './charts/svgCharts.js';
+import { createStockDetailController } from './views/stockDetail.js';
+import { createIndiaDashboardController } from './views/indiaDashboard.js';
 
 function createInitialFundState(fund) {
   return {
@@ -48,6 +50,8 @@ function escapeHtml(str) {
 const state = {
   activeFundId: DEFAULT_FUND_ID,
   fundStates: Object.fromEntries(FUNDS.map((f) => [f.id, createInitialFundState(f)])),
+  route: 'home', // 'home' | 'stock'
+  detailSymbol: null,
   mode: 'single', // 'single' | 'scenario'
   inputUnit: 'pct', // 'pct' | 'price'
   explorerTab: 'treemap', // 'treemap' | 'ranking' | 'sectors' | 'table'
@@ -66,16 +70,24 @@ function getFmt() {
   return createFundFormatters(getActiveFund());
 }
 
+function getFundAssetId(fundId) {
+  return fundId === 'inco' ? 'INCO' : 'NIFTY50';
+}
+
 // DOM references
 const els = {
+  brandHomeBtn: document.getElementById('brandHomeBtn'),
   fundSwitcher: document.getElementById('fundSwitcher'),
   snapshotLabel: document.getElementById('snapshotLabel'),
   baseIndexPill: document.getElementById('baseIndexPill'),
   baseIndexLabel: document.getElementById('baseIndexLabel'),
   baseIndexPrefix: document.getElementById('baseIndexPrefix'),
   baseIndexInput: document.getElementById('baseIndexInput'),
+  compareFundBtn: document.getElementById('compareFundBtn'),
+  openIndiaDashboardBtn: document.getElementById('openIndiaDashboardBtn'),
   openDataModalBtn: document.getElementById('openDataModalBtn'),
   resetAllBtn: document.getElementById('resetAllBtn'),
+  modeBar: document.getElementById('modeBar'),
   totalWeightDisplay: document.getElementById('totalWeightDisplay'),
   constituentCountDisplay: document.getElementById('constituentCountDisplay'),
   allStocksCount: document.getElementById('allStocksCount'),
@@ -84,6 +96,8 @@ const els = {
   scenarioCountBadge: document.getElementById('scenarioCountBadge'),
   singleView: document.getElementById('singleView'),
   scenarioView: document.getElementById('scenarioView'),
+  stockDetailView: document.getElementById('stockDetailView'),
+  indiaDashboardView: document.getElementById('indiaDashboardView'),
   footerNote: document.getElementById('footerNote'),
 
   // Single-stock controls
@@ -96,6 +110,7 @@ const els = {
   metaWeightLabel: document.getElementById('metaWeightLabel'),
   metaSector: document.getElementById('metaSector'),
   metaSens: document.getElementById('metaSens'),
+  openSelectedStockBtn: document.getElementById('openSelectedStockBtn'),
   unitPctBtn: document.getElementById('unitPctBtn'),
   unitPriceBtn: document.getElementById('unitPriceBtn'),
   pctInputRow: document.getElementById('pctInputRow'),
@@ -253,6 +268,8 @@ function populateStaticSelects() {
   // Fund-specific chrome labels & input constraints
   els.baseIndexLabel.textContent = `BASE ${fund.ticker}`;
   els.baseIndexPill.title = `Edit baseline ${fund.name} level`;
+  els.compareFundBtn.textContent = `Compare ${fund.ticker} →`;
+  els.compareFundBtn.title = `Open ${fund.name} performance & currency comparison`;
   els.baseIndexPrefix.textContent = fund.levelPrefix;
   els.baseIndexPrefix.hidden = !fund.levelPrefix;
   els.baseIndexInput.step = String(fund.levelStep);
@@ -542,11 +559,8 @@ function renderExplorer() {
     return item.symbol.toLowerCase().includes(q) || item.name.toLowerCase().includes(q);
   });
 
-  const onSelectStock = (sym) => {
-    fs.selectedSymbol = sym;
-    populateCompareSelect();
-    render();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const onOpenStock = (sym) => {
+    navigateToStock(sym);
   };
 
   if (state.explorerTab === 'treemap') {
@@ -559,7 +573,7 @@ function renderExplorer() {
       mode: 'single',
       selectedSymbol: fs.selectedSymbol,
       fmt,
-      onSelect: onSelectStock,
+      onSelect: onOpenStock,
       onHoverTooltip: handleTooltip,
     });
     return;
@@ -577,7 +591,7 @@ function renderExplorer() {
             const pct = (s.pointsPer1Pct / maxPts) * 100;
             const color = SECTOR_COLORS[s.sector] || '#2563eb';
             return `
-              <div class="rank-row ${s.symbol === fs.selectedSymbol ? 'is-selected' : ''}" data-sym="${escapeHtml(s.symbol)}">
+              <div class="rank-row ${s.symbol === fs.selectedSymbol ? 'is-selected' : ''}" data-sym="${escapeHtml(s.symbol)}" title="Open ${escapeHtml(s.symbol)} performance & currency comparison">
                 <span class="rank-num tabular">#${globalRank}</span>
                 <span class="rank-sym">${escapeHtml(s.symbol)}</span>
                 <div class="rank-bar-track">
@@ -592,7 +606,7 @@ function renderExplorer() {
       </div>
     `;
     els.explorerBody.querySelectorAll('.rank-row').forEach((row) => {
-      row.addEventListener('click', () => onSelectStock(row.getAttribute('data-sym')));
+      row.addEventListener('click', () => onOpenStock(row.getAttribute('data-sym')));
     });
     return;
   }
@@ -684,7 +698,7 @@ function renderExplorer() {
   });
 
   els.explorerBody.querySelectorAll('tbody tr[data-sym]').forEach((tr) => {
-    tr.addEventListener('click', () => onSelectStock(tr.getAttribute('data-sym')));
+    tr.addEventListener('click', () => onOpenStock(tr.getAttribute('data-sym')));
   });
 }
 
@@ -766,7 +780,7 @@ function renderScenarioView() {
           <div class="mover-item" data-sym="${escapeHtml(sym)}">
             <div class="mover-top">
               <div>
-                <span class="mover-sym">${escapeHtml(sym)}</span>
+                <button class="mover-sym mover-sym-link" type="button" title="Compare ${escapeHtml(sym)} performance">${escapeHtml(sym)}</button>
                 <span class="mover-w tabular">${item.effectiveWeightPct.toFixed(2)}%</span>
               </div>
               <div class="mover-right">
@@ -792,6 +806,9 @@ function renderScenarioView() {
       const numInput = row.querySelector('.mover-pct-input');
       const ptsEl = row.querySelector('.mover-pts');
       const removeBtn = row.querySelector('.mover-remove');
+      const symLink = row.querySelector('.mover-sym-link');
+
+      symLink?.addEventListener('click', () => navigateToStock(sym));
 
       const updateVal = (next) => {
         const clean = Number.isFinite(next) ? Math.round(next * 100) / 100 : 0;
@@ -928,6 +945,88 @@ function applyCsvText(text) {
   render();
 }
 
+const stockDetail = createStockDetailController({
+  rootEl: els.stockDetailView,
+  getFundStates: () => state.fundStates,
+  getActiveFund,
+  onBack: () => navigateHome(),
+  onSimulateInFund: (fundId, symbol) => {
+    if (state.fundStates[fundId]) {
+      state.activeFundId = fundId;
+      const fs = state.fundStates[fundId];
+      if (fs.stocks.some((s) => s.symbol === symbol)) {
+        fs.selectedSymbol = symbol;
+      }
+      state.mode = 'single';
+      renderFundSwitcher();
+      populateStaticSelects();
+      populateCompareSelect();
+    }
+    navigateHome();
+  },
+  onSelectPrimaryStock: (symbol) => navigateToStock(symbol, { resetCurrency: false }),
+  onHoverTooltip: handleTooltip,
+});
+
+const indiaDashboard = createIndiaDashboardController({
+  rootEl: els.indiaDashboardView,
+  onBack: () => navigateHome(),
+  onCompareNifty: () => navigateToStock('NIFTY50'),
+  onHoverTooltip: handleTooltip,
+});
+
+function navigateToIndia({ pushHash = true } = {}) {
+  handleTooltip(null, null);
+  state.route = 'india';
+  if (pushHash && window.location.hash !== '#/india') {
+    window.location.hash = '#/india';
+  }
+  indiaDashboard.open();
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function navigateToStock(symbol, { resetCurrency = true, pushHash = true } = {}) {
+  const cleanSym = String(symbol || '').trim().toUpperCase();
+  if (!cleanSym) return;
+  handleTooltip(null, null);
+  state.route = 'stock';
+  state.detailSymbol = cleanSym;
+  if (pushHash) {
+    const targetHash = `#/stock/${encodeURIComponent(cleanSym)}`;
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  }
+  stockDetail.open(cleanSym, { resetCurrency });
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function navigateHome({ pushHash = true } = {}) {
+  handleTooltip(null, null);
+  state.route = 'home';
+  if (pushHash && window.location.hash && window.location.hash !== '#/') {
+    window.location.hash = '#/';
+  }
+  render();
+}
+
+function syncRouteFromHash() {
+  const hash = window.location.hash || '';
+  if (/^#\/india(?:[/?#]|$)/i.test(hash)) {
+    navigateToIndia({ pushHash: false });
+    return;
+  }
+  const match = hash.match(/^#\/(?:stock|etf)\/([^/?#]+)/i);
+  if (match) {
+    const sym = decodeURIComponent(match[1]).toUpperCase();
+    navigateToStock(sym, { resetCurrency: state.detailSymbol !== sym, pushHash: false });
+  } else if (state.route !== 'home') {
+    navigateHome({ pushHash: false });
+  }
+}
+
 function render() {
   const fund = getActiveFund();
   const fs = getFundState();
@@ -944,9 +1043,19 @@ function render() {
     els.baseIndexInput.value = fs.indexLevel.toFixed(2);
   }
 
+  const isStockRoute = state.route === 'stock';
+  const isIndiaRoute = state.route === 'india';
+  const isHomeRoute = !isStockRoute && !isIndiaRoute;
   const isSingle = state.mode === 'single';
-  els.singleView.hidden = !isSingle;
-  els.scenarioView.hidden = isSingle;
+
+  els.modeBar.hidden = !isHomeRoute;
+  els.singleView.hidden = !isHomeRoute || !isSingle;
+  els.scenarioView.hidden = !isHomeRoute || isSingle;
+  els.stockDetailView.hidden = !isStockRoute;
+  els.indiaDashboardView.hidden = !isIndiaRoute;
+  els.compareFundBtn.hidden = isStockRoute && state.detailSymbol === getFundAssetId(fund.id);
+  els.openIndiaDashboardBtn.classList.toggle('is-active', isIndiaRoute);
+
   els.modeSingleBtn.classList.toggle('is-active', isSingle);
   els.modeSingleBtn.setAttribute('aria-selected', String(isSingle));
   els.modeScenarioBtn.classList.toggle('is-active', !isSingle);
@@ -955,17 +1064,36 @@ function render() {
   updateBadges();
   updateResetVisibility();
 
-  if (isSingle) {
-    renderSingleView();
+  if (isIndiaRoute) {
+    els.footerNote.textContent =
+      'India Market Pulse (NIFTY 50, BANK NIFTY, India VIX, USD/INR, Brent) fetches live quotes from Yahoo Finance via /api/india-macro. Macro & fiscal series reflect December 2026 provisional releases from Ministry of Finance / GSTN, CBDT, Ministry of Commerce / PIB, MoSPI, RBI, NPCI, and NSE; intermediate historical points are smoothly calibrated.';
+  } else if (isStockRoute) {
+    els.footerNote.textContent =
+      'Live historical closing prices and FX rates (USD/INR, USD/AUD, AUD/INR) are fetched from Yahoo Finance via /api/history (15-minute server cache) with automatic modeled fallback when offline. Raw mode compares native currencies; USD, AUD, and INR modes convert every series date-by-date using historical FX rates.';
+    stockDetail.render();
   } else {
-    renderScenarioView();
+    els.footerNote.textContent = fund.footerNote;
+    if (isSingle) {
+      renderSingleView();
+    } else {
+      renderScenarioView();
+    }
   }
 }
 
 function switchFund(nextFundId) {
-  if (!state.fundStates[nextFundId] || nextFundId === state.activeFundId) return;
+  if (!state.fundStates[nextFundId]) return;
+  const changed = nextFundId !== state.activeFundId;
   state.activeFundId = nextFundId;
   handleTooltip(null, null);
+  if (state.route === 'stock' || state.route === 'india') {
+    state.route = 'home';
+    if (window.location.hash && window.location.hash !== '#/') {
+      window.location.hash = '#/';
+    }
+  } else if (!changed) {
+    return;
+  }
   renderFundSwitcher();
   populateStaticSelects();
   populateCompareSelect();
@@ -973,6 +1101,36 @@ function switchFund(nextFundId) {
 }
 
 function bindEvents() {
+  // Brand home link
+  els.brandHomeBtn.addEventListener('click', () => {
+    if (state.route !== 'home') navigateHome();
+  });
+  els.brandHomeBtn.addEventListener('keydown', (ev) => {
+    if ((ev.key === 'Enter' || ev.key === ' ') && state.route !== 'home') {
+      ev.preventDefault();
+      navigateHome();
+    }
+  });
+
+  // Open selected stock comparison page from sidebar card
+  els.openSelectedStockBtn.addEventListener('click', () => {
+    navigateToStock(getFundState().selectedSymbol);
+  });
+
+  // Open active ETF / index comparison page from top bar
+  els.compareFundBtn.addEventListener('click', () => {
+    navigateToStock(getFundAssetId(getActiveFund().id));
+  });
+
+  // Open India Macro & Market Indicators dashboard
+  els.openIndiaDashboardBtn.addEventListener('click', () => {
+    if (state.route === 'india') navigateHome();
+    else navigateToIndia();
+  });
+
+  // Browser back/forward hash routing
+  window.addEventListener('hashchange', syncRouteFromHash);
+
   // Fund switcher
   els.fundSwitcher.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-fund]');
@@ -1271,7 +1429,8 @@ function bindEvents() {
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (state.mode === 'single' && state.explorerTab === 'treemap') renderExplorer();
+      if (state.route === 'stock') stockDetail.render();
+      else if (state.mode === 'single' && state.explorerTab === 'treemap') renderExplorer();
       else if (state.mode === 'scenario') renderScenarioView();
     }, 120);
   });
@@ -1282,4 +1441,7 @@ renderFundSwitcher();
 populateStaticSelects();
 populateCompareSelect();
 bindEvents();
-render();
+syncRouteFromHash();
+if (state.route === 'home') {
+  render();
+}

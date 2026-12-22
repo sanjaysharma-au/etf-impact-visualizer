@@ -1,0 +1,301 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  FX_SERIES,
+  HISTORY_DATES,
+  QUICK_BENCHMARK_IDS,
+  QUICK_ETF_IDS,
+  buildAssetCatalog,
+  getYahooSymbol,
+} from '../src/data/marketHistory.js';
+import {
+  alignMarketSeries,
+  calcSeriesMetrics,
+  convertPriceSeries,
+  formatAssetPrice,
+  getFxRate,
+  sliceDateRange,
+  snapToMonthStart,
+  snapToTradingWeekMonday,
+} from '../src/engine/performance.js';
+
+describe('FX rate conversion math', () => {
+  const fx = { usdInr: 80, usdAud: 1.6 };
+
+  it('returns 1 for RAW or identical currencies', () => {
+    assert.equal(getFxRate('INR', 'RAW', fx), 1);
+    assert.equal(getFxRate('USD', 'USD', fx), 1);
+    assert.equal(getFxRate('AUD', 'AUD', fx), 1);
+    assert.equal(getFxRate('INR', 'INR', fx), 1);
+  });
+
+  it('converts accurately across USD, AUD, and INR', () => {
+    assert.ok(Math.abs(getFxRate('USD', 'INR', fx) - 80) < 1e-9);
+    assert.ok(Math.abs(getFxRate('INR', 'USD', fx) - 1 / 80) < 1e-9);
+    assert.ok(Math.abs(getFxRate('USD', 'AUD', fx) - 1.6) < 1e-9);
+    assert.ok(Math.abs(getFxRate('AUD', 'USD', fx) - 1 / 1.6) < 1e-9);
+    // 1 AUD = 80 / 1.6 = 50 INR
+    assert.ok(Math.abs(getFxRate('AUD', 'INR', fx) - 50) < 1e-9);
+    assert.ok(Math.abs(getFxRate('INR', 'AUD', fx) - 1 / 50) < 1e-9);
+  });
+});
+
+describe('Date-by-date price series currency conversion', () => {
+  const fxSeries = [
+    { usdInr: 75, usdAud: 1.5 },
+    { usdInr: 80, usdAud: 1.6 },
+    { usdInr: 90, usdAud: 1.5 },
+  ];
+
+  it('preserves raw prices untouched in RAW mode', () => {
+    const res = convertPriceSeries({
+      prices: [1500, 1600, 1800],
+      nativeCurrency: 'INR',
+      targetCurrency: 'RAW',
+      fxSeries,
+    });
+    assert.equal(res.isConverted, false);
+    assert.equal(res.displayCurrency, 'INR');
+    assert.deepEqual(res.prices, [1500, 1600, 1800]);
+  });
+
+  it('converts INR stock prices to USD date-by-date using historical FX', () => {
+    // 1500 / 75 = 20, 1600 / 80 = 20, 1800 / 90 = 20 -> flat 0% in USD despite +20% in INR!
+    const res = convertPriceSeries({
+      prices: [1500, 1600, 1800],
+      nativeCurrency: 'INR',
+      targetCurrency: 'USD',
+      fxSeries,
+    });
+    assert.equal(res.isConverted, true);
+    assert.equal(res.displayCurrency, 'USD');
+    for (const p of res.prices) {
+      assert.ok(Math.abs(p - 20) < 1e-9);
+    }
+  });
+
+  it('converts USD index prices to INR and AUD date-by-date', () => {
+    const toInr = convertPriceSeries({
+      prices: [100, 110, 120],
+      nativeCurrency: 'USD',
+      targetCurrency: 'INR',
+      fxSeries,
+    });
+    assert.deepEqual(toInr.prices, [7500, 8800, 10800]);
+
+    const toAud = convertPriceSeries({
+      prices: [100, 110, 120],
+      nativeCurrency: 'USD',
+      targetCurrency: 'AUD',
+      fxSeries,
+    });
+    assert.ok(Math.abs(toAud.prices[0] - 150) < 1e-9);
+    assert.ok(Math.abs(toAud.prices[1] - 176) < 1e-9);
+    assert.ok(Math.abs(toAud.prices[2] - 180) < 1e-9);
+  });
+});
+
+describe('Performance metrics & FX decomposition', () => {
+  it('computes exact total return, native return, FX impact, and drawdown', () => {
+    const dates = ['2025-12-17', '2026-06-17', '2026-12-17'];
+    // Native INR stock rises +20% (1000 -> 1200 -> 1200)
+    // Converted to USD with INR weakening: 1000/80=12.5 -> 1200/80=15 -> 1200/96=12.5 (0% USD return)
+    const m = calcSeriesMetrics({
+      dates,
+      nativePrices: [1000, 1200, 1200],
+      displayPrices: [12.5, 15, 12.5],
+      nativeCurrency: 'INR',
+      displayCurrency: 'USD',
+      isConverted: true,
+    });
+
+    assert.ok(Math.abs(m.nativeReturnPct - 20) < 1e-9);
+    assert.ok(Math.abs(m.totalReturnPct - 0) < 1e-9);
+    assert.ok(Math.abs(m.fxImpactPct - -20) < 1e-9);
+    // Max drawdown from 15 -> 12.5 = -16.6667%
+    assert.ok(Math.abs(m.maxDrawdownPct - ((12.5 / 15 - 1) * 100)) < 1e-6);
+    assert.ok(Math.abs(m.growthOf10k - 10000) < 1e-6);
+    assert.ok(m.cagrPct !== null && Math.abs(m.cagrPct) < 1e-6);
+  });
+
+  it('formats index points in raw mode vs currency symbols when converted', () => {
+    assert.equal(formatAssetPrice(6845.5, 'USD', { isIndex: true, isRawMode: true }), '6,845.50');
+    assert.equal(formatAssetPrice(6845.5, 'USD', { isIndex: true, isRawMode: false }), '$6,845.50');
+    assert.equal(formatAssetPrice(31.82, 'AUD', { isIndex: false, isRawMode: false }), 'A$31.82');
+    assert.equal(formatAssetPrice(1785, 'INR', { isIndex: false, isRawMode: true }), '₹1,785.00');
+  });
+});
+
+describe('Market history catalog & timeframe slicing', () => {
+  it('builds consistent weekly series for all fund stocks, benchmarks, and global stocks', () => {
+    const catalog = buildAssetCatalog(null);
+    assert.ok(HISTORY_DATES.length >= 250);
+    assert.equal(FX_SERIES.length, HISTORY_DATES.length);
+    assert.equal(HISTORY_DATES[HISTORY_DATES.length - 1], '2026-12-17');
+
+    // Every quick benchmark exists
+    for (const id of QUICK_BENCHMARK_IDS) {
+      assert.ok(catalog.has(id), `Missing benchmark ${id}`);
+    }
+    assert.ok(catalog.has('HDFCBANK'));
+    assert.ok(catalog.has('ETERNAL'));
+    assert.ok(catalog.has('AAPL'));
+    assert.ok(catalog.has('CBA'));
+
+    // Every asset series matches HISTORY_DATES length and has positive prices
+    for (const asset of catalog.values()) {
+      assert.equal(asset.prices.length, HISTORY_DATES.length, `${asset.id} series length mismatch`);
+      for (const p of asset.prices) {
+        assert.ok(Number.isFinite(p) && p > 0, `${asset.id} has non-positive price ${p}`);
+      }
+      assert.ok(
+        Math.abs(asset.prices[asset.prices.length - 1] - asset.latestPrice) < 1e-6,
+        `${asset.id} final price must match latestPrice`
+      );
+    }
+  });
+
+  it('scales stock historical series dynamically when user edits live reference prices', () => {
+    const customStates = {
+      nifty50: {
+        indexLevel: 30000,
+        stocks: [{ symbol: 'HDFCBANK', name: 'HDFC Bank Ltd.', sector: 'Financial Services', weight: 100, price: 2000 }],
+      },
+      inco: {
+        indexLevel: 70,
+        stocks: [{ symbol: 'ETERNAL', name: 'Eternal Ltd.', sector: 'E-Commerce & Tech', weight: 100, price: 300 }],
+      },
+    };
+    const catalog = buildAssetCatalog(customStates);
+    const hdfc = catalog.get('HDFCBANK');
+    const nifty = catalog.get('NIFTY50');
+    const inco = catalog.get('INCO');
+    assert.ok(Math.abs(hdfc.prices[hdfc.prices.length - 1] - 2000) < 1e-6);
+    assert.ok(Math.abs(nifty.prices[nifty.prices.length - 1] - 30000) < 1e-6);
+    assert.ok(Math.abs(inco.prices[inco.prices.length - 1] - 70) < 1e-6);
+  });
+
+  it('slices dates properly across all supported timeframes', () => {
+    const r1m = sliceDateRange(HISTORY_DATES, '1M');
+    const r1y = sliceDateRange(HISTORY_DATES, '1Y');
+    const r5y = sliceDateRange(HISTORY_DATES, '5Y');
+    const r7y = sliceDateRange(HISTORY_DATES, '7Y');
+    const r10y = sliceDateRange(HISTORY_DATES, '10Y');
+    const rMax = sliceDateRange(HISTORY_DATES, 'MAX');
+    assert.ok(r1m.dates.length >= 4 && r1m.dates.length <= 7);
+    assert.ok(r1y.dates.length >= 50 && r1y.dates.length <= 55);
+    assert.equal(r5y.dates.length, HISTORY_DATES.length);
+    assert.equal(r7y.dates.length, HISTORY_DATES.length);
+    assert.equal(r10y.dates.length, HISTORY_DATES.length);
+    assert.equal(rMax.dates.length, HISTORY_DATES.length);
+    assert.equal(rMax.startIdx, 0);
+  });
+
+  it('includes comparable ETFs across USD, AUD, and INR with valid currency conversions', () => {
+    const catalog = buildAssetCatalog(null);
+    const expectedCurrencies = {
+      INCO: 'USD',
+      INDA: 'USD',
+      EPI: 'USD',
+      SPY: 'USD',
+      QQQ: 'USD',
+      VAS: 'AUD',
+      IIND: 'AUD',
+      NDQ: 'AUD',
+      NIFTYBEES: 'INR',
+    };
+    assert.deepEqual(QUICK_ETF_IDS, Object.keys(expectedCurrencies));
+    for (const [id, currency] of Object.entries(expectedCurrencies)) {
+      const asset = catalog.get(id);
+      assert.ok(asset, `Missing ETF ${id}`);
+      assert.equal(asset.category, 'etf', `${id} should have category 'etf'`);
+      assert.equal(asset.nativeCurrency, currency, `${id} nativeCurrency mismatch`);
+      assert.equal(asset.prices.length, HISTORY_DATES.length, `${id} series length mismatch`);
+
+      for (const target of ['RAW', 'USD', 'AUD', 'INR']) {
+        const conv = convertPriceSeries({
+          prices: asset.prices,
+          nativeCurrency: asset.nativeCurrency,
+          targetCurrency: target,
+          fxSeries: FX_SERIES,
+        });
+        assert.equal(conv.prices.length, HISTORY_DATES.length);
+        assert.equal(conv.displayCurrency, target === 'RAW' ? currency : target);
+        assert.ok(conv.prices.every((p) => Number.isFinite(p) && p > 0));
+      }
+    }
+  });
+});
+
+describe('Live market series alignment & Yahoo ticker mapping', () => {
+  it('snaps weekly bar dates to their trading week Monday', () => {
+    assert.equal(snapToTradingWeekMonday('2026-12-20'), '2026-12-21'); // Sunday -> next Monday
+    assert.equal(snapToTradingWeekMonday('2026-12-21'), '2026-12-21'); // Monday -> unchanged
+    assert.equal(snapToTradingWeekMonday('2026-12-23'), '2026-12-21'); // Wednesday -> Monday
+    assert.equal(snapToTradingWeekMonday('2026-12-26'), '2026-12-21'); // Saturday -> Monday
+  });
+
+  it('snaps monthly bar dates to the 1st of the intended month', () => {
+    assert.equal(snapToMonthStart('2026-10-31'), '2026-11-01');
+    assert.equal(snapToMonthStart('2026-08-31'), '2026-09-01');
+    assert.equal(snapToMonthStart('2026-12-01'), '2026-12-01');
+    assert.equal(snapToMonthStart('2026-12-18'), '2026-12-01');
+    assert.equal(snapToMonthStart('2025-12-31'), '2026-01-01');
+  });
+
+  it('aligns staggered international dates, clips to common start, and carries forward', () => {
+    const aligned = alignMarketSeries({
+      rawSeriesById: {
+        A: [
+          { date: '2026-12-01', price: 100 },
+          { date: '2026-12-02', price: 105 },
+          { date: '2026-12-04', price: 110 },
+        ],
+        B: [
+          { date: '2026-12-02', price: 50 },
+          { date: '2026-12-03', price: 52 },
+          { date: '2026-12-04', price: 54 },
+        ],
+      },
+      fxInrSeries: [
+        { date: '2026-12-01', price: 90 },
+        { date: '2026-12-03', price: 92 },
+      ],
+      fxAudSeries: [
+        { date: '2026-12-01', price: 1.5 },
+        { date: '2026-12-04', price: 1.55 },
+      ],
+    });
+
+    // Latest first date across A (12-01), B (12-02), FX (12-01) is 2026-12-02
+    assert.deepEqual(aligned.dates, ['2026-12-02', '2026-12-03', '2026-12-04']);
+    // A carries forward 105 on 12-03; B carries forward 50 on 12-02 (actually exact)
+    assert.deepEqual(aligned.pricesById.A, [105, 105, 110]);
+    assert.deepEqual(aligned.pricesById.B, [50, 52, 54]);
+    // FX carries forward properly
+    assert.deepEqual(
+      aligned.fxSeries.map((f) => f.usdInr),
+      [90, 92, 92]
+    );
+    assert.deepEqual(
+      aligned.fxSeries.map((f) => f.usdAud),
+      [1.5, 1.5, 1.55]
+    );
+  });
+
+  it('maps indexes, ETFs, global stocks, NSE stocks, and TATAMOTORS correctly', () => {
+    assert.equal(getYahooSymbol('SP500'), '^GSPC');
+    assert.equal(getYahooSymbol('NIFTY50'), '^NSEI');
+    assert.equal(getYahooSymbol('NASDAQ100'), '^NDX');
+    assert.equal(getYahooSymbol('ASX200'), '^AXJO');
+    assert.equal(getYahooSymbol('INCO'), 'INCO');
+    assert.equal(getYahooSymbol('INDA'), 'INDA');
+    assert.equal(getYahooSymbol('VAS'), 'VAS.AX');
+    assert.equal(getYahooSymbol('IIND'), 'IIND.AX');
+    assert.equal(getYahooSymbol('NIFTYBEES'), 'NIFTYBEES.NS');
+    assert.equal(getYahooSymbol('AAPL'), 'AAPL');
+    assert.equal(getYahooSymbol('CBA'), 'CBA.AX');
+    assert.equal(getYahooSymbol('HDFCBANK'), 'HDFCBANK.NS');
+    assert.equal(getYahooSymbol('TATAMOTORS'), 'TMPV.NS');
+  });
+});

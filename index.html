@@ -10,7 +10,7 @@
     <div class="app-shell">
       <!-- Top Bar -->
       <header class="topbar">
-        <div class="brand">
+        <div class="brand is-clickable" id="brandHomeBtn" role="button" tabindex="0" title="Return to ETF Impact overview">
           <div class="brand-mark" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <path d="M3 17L9 11L13 15L21 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -41,6 +41,14 @@
             </span>
           </label>
 
+          <button id="compareFundBtn" class="btn btn-secondary compare-fund-btn" type="button">
+            Compare NIFTY 50 →
+          </button>
+
+          <button id="openIndiaDashboardBtn" class="btn btn-secondary india-nav-btn" type="button" title="Open India Macro, Fiscal, Trade & Valuation Dashboard">
+            India Macro
+          </button>
+
           <button id="openDataModalBtn" class="btn btn-secondary" type="button">
             Edit Data / CSV
           </button>
@@ -51,7 +59,7 @@
       </header>
 
       <!-- Mode Switcher -->
-      <div class="mode-bar">
+      <div class="mode-bar" id="modeBar">
         <div class="segmented" role="tablist" aria-label="Simulation mode">
           <button
             id="modeSingleBtn"
@@ -117,6 +125,10 @@
                 <span id="metaSector" class="sector-pill">Financial Services</span>
                 <span id="metaSens" class="meta-sens tabular">1% = 28.46 pts</span>
               </div>
+              <button id="openSelectedStockBtn" class="stock-card-cta" type="button">
+                <span>Compare Performance &amp; Currencies</span>
+                <span aria-hidden="true">→</span>
+              </button>
             </div>
           </section>
 
@@ -378,6 +390,296 @@
             </div>
             <div id="scenarioTreemap" class="treemap-container"></div>
           </article>
+        </section>
+      </main>
+
+      <!-- Main Workspace: STOCK DETAIL & PERFORMANCE COMPARISON -->
+      <main id="stockDetailView" class="stock-detail-view" hidden>
+        <!-- Stock Top Navigation Bar -->
+        <div class="stock-nav-bar">
+          <div class="stock-nav-left">
+            <button id="stockBackBtn" class="btn btn-secondary compact" type="button">
+              ← Back to NIFTY 50
+            </button>
+            <nav class="stock-breadcrumb" aria-label="Breadcrumb">
+              <span id="stockBreadcrumbFund">NIFTY 50</span>
+              <span class="crumb-sep">/</span>
+              <strong id="stockBreadcrumbSym">HDFCBANK</strong>
+            </nav>
+          </div>
+          <div class="stock-nav-right">
+            <div class="picker-wrap stock-jump-wrap">
+              <input
+                id="stockJumpInput"
+                type="text"
+                class="text-input compact"
+                placeholder="Jump to stock, ETF, or index…"
+                autocomplete="off"
+              />
+              <div id="stockJumpDropdown" class="picker-dropdown" role="listbox" hidden></div>
+            </div>
+            <button id="stockSimulateBtn" class="btn btn-primary compact" type="button">
+              Simulate in NIFTY 50 →
+            </button>
+          </div>
+        </div>
+
+        <!-- Stock Hero Panel -->
+        <section class="panel stock-hero">
+          <div class="stock-hero-left">
+            <div class="stock-hero-title-row">
+              <h2 id="stockHeroSymbol" class="stock-hero-symbol">HDFCBANK</h2>
+              <span id="stockHeroName" class="stock-hero-name">HDFC Bank Ltd.</span>
+            </div>
+            <div id="stockHeroBadges" class="stock-hero-badges"></div>
+          </div>
+          <div class="stock-hero-right">
+            <div class="stock-hero-price-row">
+              <span id="stockHeroPrice" class="stock-hero-price tabular">₹1,785.00</span>
+              <span id="stockHeroReturn" class="stock-hero-ret tabular pos">+0.00% (1Y)</span>
+            </div>
+            <div id="stockHeroSubPrice" class="stock-hero-sub tabular"></div>
+          </div>
+        </section>
+
+        <!-- Currency & Timeframe Control Bar -->
+        <section class="panel perf-toolbar">
+          <div class="perf-toolbar-row">
+            <div class="currency-control-group">
+              <span class="field-label">Compare Currency</span>
+              <div id="currencySwitcher" class="segmented currency-switcher" role="tablist" aria-label="Comparison currency"></div>
+            </div>
+
+            <div class="perf-toolbar-right">
+              <div class="toolbar-sub-group">
+                <span class="field-label">Timeframe</span>
+                <div id="timeframeSwitcher" class="mini-tabs" role="group" aria-label="Timeframe"></div>
+              </div>
+              <div class="toolbar-sub-group">
+                <span class="field-label">Chart Scale</span>
+                <div id="scaleSwitcher" class="mini-tabs" role="group" aria-label="Chart display scale"></div>
+              </div>
+            </div>
+          </div>
+          <div id="currencyStatusNote" class="currency-status-note"></div>
+        </section>
+
+        <!-- Compare Against Bar -->
+        <section class="panel compare-bar">
+          <div class="compare-bar-top">
+            <span class="field-label">Comparing</span>
+            <div id="compareActiveChips" class="compare-chips"></div>
+          </div>
+          <div class="compare-bar-bottom">
+            <div class="quick-toggles-col">
+              <div class="quick-bench-group">
+                <span class="bench-group-label">ETFs:</span>
+                <div id="quickEtfPills" class="quick-bench-pills"></div>
+              </div>
+              <div class="quick-bench-group">
+                <span class="bench-group-label">Indexes:</span>
+                <div id="quickBenchmarkPills" class="quick-bench-pills"></div>
+              </div>
+            </div>
+            <div class="picker-wrap compare-add-wrap">
+              <input
+                id="compareAddInput"
+                type="text"
+                class="text-input compact"
+                placeholder="+ Add stock, ETF, or index (e.g. INDA, SPY, IIND, HDFCBANK)…"
+                autocomplete="off"
+              />
+              <div id="compareAddDropdown" class="picker-dropdown" role="listbox" hidden></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Multi-Series Performance Chart -->
+        <article class="panel chart-panel">
+          <div class="panel-header wrap">
+            <div>
+              <h2 id="perfChartTitle">Performance Comparison</h2>
+              <p id="perfChartSubtitle" class="panel-sub"></p>
+            </div>
+            <span id="dataSourceBadge" class="data-source-badge is-loading">Loading live market data…</span>
+          </div>
+          <div id="perfChartContainer" class="chart-container"></div>
+        </article>
+
+        <!-- KPI Strip -->
+        <div id="stockKpiGrid" class="kpi-grid"></div>
+
+        <!-- Historical FX Context Strip -->
+        <section id="fxSummaryStrip" class="panel fx-summary-strip"></section>
+
+        <!-- Side-by-Side Comparison Metrics Table -->
+        <article class="panel explorer-panel">
+          <div class="panel-header wrap">
+            <div>
+              <h2>Performance &amp; Currency Breakdown</h2>
+              <p class="panel-sub">Click any compared stock, ETF, or index row to make it the primary asset</p>
+            </div>
+            <span id="tableCurrencyBadge" class="table-currency-badge">Raw (Native Currencies)</span>
+          </div>
+          <div class="table-wrap comparison-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th class="num">Start Price</th>
+                  <th class="num">Latest Price</th>
+                  <th class="num">Total Return</th>
+                  <th class="num">Native Return</th>
+                  <th class="num">FX Effect</th>
+                  <th class="num">CAGR</th>
+                  <th class="num">Volatility</th>
+                  <th class="num">Max DD</th>
+                  <th class="num">10,000 →</th>
+                </tr>
+              </thead>
+              <tbody id="comparisonTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </main>
+
+      <!-- Main Workspace: INDIA MACRO & INDICATORS DASHBOARD -->
+      <main id="indiaDashboardView" class="india-dashboard-view" hidden>
+        <div class="stock-nav-bar">
+          <div class="stock-nav-left">
+            <button id="indiaBackBtn" class="btn btn-secondary compact" type="button">
+              ← Back to Simulator
+            </button>
+            <div class="india-title-group">
+              <h2 class="india-page-title">India Macro &amp; Market Indicators</h2>
+              <span class="india-page-sub">GST · Direct Tax · Exports · NIFTY P/E &amp; Earnings · High-Frequency Data</span>
+            </div>
+          </div>
+          <div class="stock-nav-right">
+            <span id="indiaLiveBadge" class="data-source-badge is-loading">Loading live market pulse…</span>
+            <button id="indiaCompareNiftyBtn" class="btn btn-primary compact" type="button">
+              Compare NIFTY 50 →
+            </button>
+          </div>
+        </div>
+
+        <!-- Category Filter Bar -->
+        <div class="india-filter-bar">
+          <div id="indiaCategoryTabs" class="segmented" role="tablist" aria-label="Indicator categories">
+            <button class="seg-btn is-active" data-macro-cat="all" role="tab" aria-selected="true" type="button">All</button>
+            <button class="seg-btn" data-macro-cat="valuation" role="tab" aria-selected="false" type="button">NIFTY P/E &amp; EPS</button>
+            <button class="seg-btn" data-macro-cat="fiscal" role="tab" aria-selected="false" type="button">GST &amp; Taxes</button>
+            <button class="seg-btn" data-macro-cat="exports" role="tab" aria-selected="false" type="button">Exports</button>
+            <button class="seg-btn" data-macro-cat="hf" role="tab" aria-selected="false" type="button">High-Frequency</button>
+          </div>
+        </div>
+
+        <!-- Live Market Pulse Strip -->
+        <section id="indiaPulseStrip" class="pulse-strip" aria-label="Live India market pulse"></section>
+
+        <!-- Section 1: NIFTY 50 Valuation & Earnings -->
+        <section class="macro-section" data-macro-section="valuation">
+          <div class="macro-section-head">
+            <div>
+              <h3>NIFTY 50 Valuation &amp; Earnings</h3>
+              <p class="panel-sub">Trailing consolidated P/E, P/B, Dividend Yield, and TTM EPS (updated with live index level)</p>
+            </div>
+          </div>
+          <div id="valuationKpiGrid" class="kpi-grid"></div>
+          <div class="macro-two-col">
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>NIFTY 50 P/E Ratio (5Y History)</h2>
+                  <p class="panel-sub">Shaded green band = 19×–24× historical fair range</p>
+                </div>
+              </div>
+              <div id="niftyPeChart" class="chart-container"></div>
+            </article>
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>NIFTY 50 Earnings (TTM EPS, ₹)</h2>
+                  <p class="panel-sub">Semi-annual / annual trailing EPS trajectory · hover for YoY %</p>
+                </div>
+              </div>
+              <div id="niftyEpsChart" class="chart-container"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Section 2: GST & Direct Tax Collections -->
+        <section class="macro-section" data-macro-section="fiscal">
+          <div class="macro-section-head">
+            <div>
+              <h3>GST &amp; Direct Tax Collections</h3>
+              <p class="panel-sub">Monthly gross GST receipts (₹ Lakh Cr) and CBDT direct tax progress for FY27</p>
+            </div>
+          </div>
+          <div id="fiscalKpiGrid" class="kpi-grid"></div>
+          <div class="macro-two-col">
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Monthly Gross GST Collections</h2>
+                  <p class="panel-sub">Green bars = FY27 (Apr–Nov) · Dashed line = ₹2.0L Cr milestone</p>
+                </div>
+              </div>
+              <div id="gstMonthlyChart" class="chart-container"></div>
+            </article>
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Annual Net Direct Tax (₹ Lakh Cr)</h2>
+                  <p class="panel-sub">FY22–FY26 full year vs FY27 YTD (as of Dec 17, 2026)</p>
+                </div>
+              </div>
+              <div id="directTaxChart" class="chart-container"></div>
+            </article>
+          </div>
+          <article id="directTaxMix" class="panel tax-mix-panel"></article>
+        </section>
+
+        <!-- Section 3: Exports & External Trade -->
+        <section class="macro-section" data-macro-section="exports">
+          <div class="macro-section-head">
+            <div>
+              <h3>India Exports &amp; External Trade</h3>
+              <p class="panel-sub">Merchandise and services exports in USD billions (Ministry of Commerce / PIB)</p>
+            </div>
+          </div>
+          <div id="exportsKpiGrid" class="kpi-grid"></div>
+          <div class="macro-two-col">
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Monthly Exports: Merchandise + Services</h2>
+                  <p class="panel-sub">Darker bars = FY27 (Apr–Nov 2026) · hover for split &amp; YoY %</p>
+                </div>
+              </div>
+              <div id="exportsMonthlyChart" class="chart-container"></div>
+            </article>
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Top Merchandise Export Drivers</h2>
+                  <p class="panel-sub">FY27 YTD YoY growth rate and share of merchandise exports</p>
+                </div>
+              </div>
+              <div id="exportDriversList" class="export-drivers-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Section 4: High-Frequency Economic Indicators -->
+        <section class="macro-section" data-macro-section="hf">
+          <div class="macro-section-head">
+            <div>
+              <h3>High-Frequency Economic Indicators</h3>
+              <p class="panel-sub">Growth, industrial output, PMIs, digital payments, inflation vs policy rate, and external buffers</p>
+            </div>
+          </div>
+          <div id="hfSparklineGrid" class="hf-grid"></div>
         </section>
       </main>
 
