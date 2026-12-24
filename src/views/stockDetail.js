@@ -5,6 +5,7 @@
 import {
   FX_SERIES,
   HISTORY_DATES,
+  QUICK_ADR_IDS,
   QUICK_ETF_IDS,
   QUICK_INDEX_IDS,
   buildAssetCatalog,
@@ -54,6 +55,7 @@ export function createStockDetailController({
     currencyMode: 'RAW', // 'RAW' | 'USD' | 'AUD' | 'INR' — raw numbers first!
     timeframe: '1Y',
     scaleMode: 'return', // 'return' | 'growth' | 'price'
+    returnBasis: 'total', // 'total' (adjclose) | 'price' (close)
   };
 
   let catalog = null;
@@ -80,10 +82,12 @@ export function createStockDetailController({
     currencyNote: rootEl.querySelector('#currencyStatusNote'),
     timeframeSwitcher: rootEl.querySelector('#timeframeSwitcher'),
     scaleSwitcher: rootEl.querySelector('#scaleSwitcher'),
+    basisSwitcher: rootEl.querySelector('#basisSwitcher'),
 
     activeChips: rootEl.querySelector('#compareActiveChips'),
     quickEtfs: rootEl.querySelector('#quickEtfPills'),
     quickBenchmarks: rootEl.querySelector('#quickBenchmarkPills'),
+    quickAdrs: rootEl.querySelector('#quickAdrPills'),
     addCompareInput: rootEl.querySelector('#compareAddInput'),
     addCompareDropdown: rootEl.querySelector('#compareAddDropdown'),
 
@@ -104,14 +108,44 @@ export function createStockDetailController({
   }
 
   function getDefaultComparisons(asset, activeFundId) {
+    if (asset.category === 'adr' && asset.underlyingId) {
+      return [asset.underlyingId, 'SP500', 'NIFTY50'];
+    }
+    if (asset.category === 'etf' && asset.trackedIndexId) {
+      const peers = asset.trackedByEtfIds || [];
+      const siblingEtfs =
+        asset.id === 'INDY'
+          ? ['NDIA']
+          : asset.id === 'NDIA'
+            ? ['INDY']
+            : asset.id === 'SMIN'
+              ? ['INDA']
+              : asset.id === 'IIND'
+                ? ['NDIA']
+                : peers;
+      return [asset.trackedIndexId, ...siblingEtfs].filter(
+        (id, idx, arr) => id && id !== asset.id && arr.indexOf(id) === idx
+      );
+    }
     if (asset.category === 'etf') {
       return ['INCO', 'INDA', 'SPY', 'IIND'].filter((id) => id !== asset.id).slice(0, 3);
     }
     if (asset.category === 'index') {
+      if (asset.id === 'SOL_INDIA_QUAL') {
+        return ['IIND', 'NIFTY50'];
+      }
+      if (asset.id === 'MSCI_INDIA_SC') {
+        return ['SMIN', 'NIFTY50'];
+      }
       return ['SP500', 'NIFTY50', 'ASX200', 'INCO'].filter((id) => id !== asset.id).slice(0, 3);
     }
-    const defaults = ['SP500'];
     const parentBench = activeFundId === 'inco' ? 'INCO' : 'NIFTY50';
+    if (asset.adrId) {
+      return [asset.adrId, 'SP500', parentBench].filter(
+        (id, idx, arr) => id !== asset.id && arr.indexOf(id) === idx
+      );
+    }
+    const defaults = ['SP500'];
     if (parentBench !== asset.id) {
       defaults.push(parentBench);
     }
@@ -146,8 +180,8 @@ export function createStockDetailController({
     ].slice(0, MAX_SERIES);
   }
 
-  function makeLiveCacheKey(orderedIds, timeframe) {
-    return `${timeframe}|${[...orderedIds].sort().join(',')}`;
+  function makeLiveCacheKey(orderedIds, timeframe, basis = viewState.returnBasis) {
+    return `${timeframe}|${basis}|${[...orderedIds].sort().join(',')}`;
   }
 
   function updateDataSourceBadge() {
@@ -158,7 +192,8 @@ export function createStockDetailController({
   }
 
   async function fetchLiveHistory(orderedIds, timeframe) {
-    const cacheKey = makeLiveCacheKey(orderedIds, timeframe);
+    const basis = viewState.returnBasis;
+    const cacheKey = makeLiveCacheKey(orderedIds, timeframe, basis);
     const seq = ++fetchSeq;
     dataStatus = { mode: 'loading', message: 'Loading live market data…' };
     updateDataSourceBadge();
@@ -167,6 +202,7 @@ export function createStockDetailController({
       const params = new URLSearchParams({
         symbols: orderedIds.join(','),
         range: timeframe,
+        basis,
       });
       const resp = await fetch(`/api/history?${params.toString()}`);
       if (!resp.ok) {
@@ -178,13 +214,15 @@ export function createStockDetailController({
       }
       liveCache.set(cacheKey, payload);
       if (seq === fetchSeq) {
+        const srcName = payload.source === 'yahoo+msci' ? 'Yahoo Finance & MSCI' : 'Yahoo Finance';
+        const basisName = basis === 'total' ? 'Total Return' : 'Price Only';
         dataStatus =
           payload.missing && payload.missing.length > 0
             ? {
                 mode: 'live',
-                message: `Live · Yahoo Finance (fallback for ${payload.missing.join(', ')})`,
+                message: `Live · ${srcName} (${basisName}; fallback for ${payload.missing.join(', ')})`,
               }
-            : { mode: 'live', message: 'Live Market Data · Yahoo Finance' };
+            : { mode: 'live', message: `Live · ${srcName} (${basisName})` };
         render();
       }
     } catch {
@@ -213,13 +251,15 @@ export function createStockDetailController({
       dates = livePayload.dates;
       fxSlice = livePayload.fxSeries;
       const missingSet = new Set(livePayload.missing || []);
+      const srcName = livePayload.source === 'yahoo+msci' ? 'Yahoo Finance & MSCI' : 'Yahoo Finance';
+      const basisName = viewState.returnBasis === 'total' ? 'Total Return' : 'Price Only';
       if (missingSet.size > 0) {
         dataStatus = {
           mode: 'live',
-          message: `Live · Yahoo Finance (fallback for ${Array.from(missingSet).join(', ')})`,
+          message: `Live · ${srcName} (${basisName}; fallback for ${Array.from(missingSet).join(', ')})`,
         };
       } else {
-        dataStatus = { mode: 'live', message: 'Live Market Data · Yahoo Finance' };
+        dataStatus = { mode: 'live', message: `Live · ${srcName} (${basisName})` };
       }
 
       const fallbackRange = sliceDateRange(HISTORY_DATES, viewState.timeframe);
@@ -398,6 +438,25 @@ export function createStockDetailController({
         `
       )
       .join('');
+
+    if (dom.basisSwitcher) {
+      const bases = [
+        { id: 'total', label: 'Total Return' },
+        { id: 'price', label: 'Price Only' },
+      ];
+      dom.basisSwitcher.innerHTML = bases
+        .map(
+          (b) => `
+            <button
+              class="mini-tab ${viewState.returnBasis === b.id ? 'is-active' : ''}"
+              data-basis="${b.id}"
+              type="button"
+              aria-pressed="${viewState.returnBasis === b.id}"
+            >${b.label}</button>
+          `
+        )
+        .join('');
+    }
   }
 
   function renderHero(primarySeries) {
@@ -427,15 +486,48 @@ export function createStockDetailController({
       )
       .join('');
 
+    const pairId =
+      primarySeries.underlyingId ||
+      primarySeries.adrId ||
+      primarySeries.trackedIndexId ||
+      (primarySeries.category === 'index' && primarySeries.trackedByEtfIds?.[0]) ||
+      null;
+    const pairLabel = primarySeries.underlyingId
+      ? `Underlying: ${primarySeries.underlyingId} (NSE) →`
+      : primarySeries.adrId
+        ? `NYSE ADR: ${catalog?.get(pairId)?.displaySymbol || pairId} →`
+        : primarySeries.trackedIndexId
+          ? `Tracks: ${catalog?.get(pairId)?.displaySymbol || pairId} →`
+          : `ETF: ${catalog?.get(pairId)?.displaySymbol || pairId} →`;
+    const pairBadge = pairId
+      ? `<button
+            class="fund-weight-pill"
+            data-switch-pair="${escapeHtml(pairId)}"
+            type="button"
+            title="Switch primary view to ${escapeHtml(pairId)}"
+          >
+            ${escapeHtml(pairLabel)}
+          </button>`
+      : '';
+
     dom.heroBadges.innerHTML = `
       <span class="sector-pill">${escapeHtml(primarySeries.sector)}</span>
       <span class="currency-tag">${escapeHtml(primarySeries.exchange)} · ${escapeHtml(primarySeries.nativeCurrency)}</span>
+      ${primarySeries.expenseRatioPct != null ? `<span class="currency-tag">MER ${primarySeries.expenseRatioPct.toFixed(2)}%</span>` : ''}
+      ${primarySeries.adrRatio ? `<span class="currency-tag">${escapeHtml(primarySeries.adrRatio)}</span>` : ''}
+      ${pairBadge}
       ${membershipBadges}
     `;
 
     dom.heroBadges.querySelectorAll('[data-sim-fund]').forEach((btn) => {
       btn.addEventListener('click', () => {
         onSimulateInFund?.(btn.getAttribute('data-sim-fund'), primarySeries.symbol);
+      });
+    });
+
+    dom.heroBadges.querySelectorAll('[data-switch-pair]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        onSelectPrimaryStock?.(btn.getAttribute('data-switch-pair'));
       });
     });
 
@@ -534,6 +626,13 @@ export function createStockDetailController({
 
     dom.quickEtfs.innerHTML = renderTogglePills(QUICK_ETF_IDS);
     dom.quickBenchmarks.innerHTML = renderTogglePills(QUICK_INDEX_IDS);
+    if (dom.quickAdrs) {
+      const primaryUnderlying = seriesList[0]?.underlyingId;
+      const adrPillIds = primaryUnderlying
+        ? [primaryUnderlying, ...QUICK_ADR_IDS.filter((id) => id !== primaryUnderlying)]
+        : QUICK_ADR_IDS;
+      dom.quickAdrs.innerHTML = renderTogglePills(adrPillIds);
+    }
   }
 
   function renderKpis(seriesList, fxSlice) {
@@ -554,10 +653,29 @@ export function createStockDetailController({
     let card2Sub = 'Select S&P 500, NIFTY 50, or another stock';
     if (compare) {
       const spread = pm.totalReturnPct - compare.metrics.totalReturnPct;
-      card2Title = `Spread vs ${compare.displaySymbol}`;
+      const isTrackedPair = Boolean(primary.trackedIndexId && compare.id === primary.trackedIndexId);
+      card2Title = isTrackedPair
+        ? `Tracking Drag vs ${compare.displaySymbol}`
+        : `Spread vs ${compare.displaySymbol}`;
       card2Val = formatPctReturn(spread, 2);
       card2Tone = toneClass(spread);
-      card2Sub = `${primary.displaySymbol} ${formatPctReturn(pm.totalReturnPct, 1)} vs ${compare.displaySymbol} ${formatPctReturn(compare.metrics.totalReturnPct, 1)}`;
+      if (isTrackedPair) {
+        const parts = [];
+        if (pm.cagrPct !== null && compare.metrics.cagrPct !== null) {
+          parts.push(`${formatPctReturn(pm.cagrPct - compare.metrics.cagrPct, 2)}/yr`);
+        }
+        if (primary.expenseRatioPct != null) {
+          parts.push(`MER ${primary.expenseRatioPct.toFixed(2)}%`);
+        }
+        if (isRaw && primary.nativeCurrency !== compare.nativeCurrency) {
+          parts.push(`Switch to ${primary.nativeCurrency} for same-currency drag`);
+        } else {
+          parts.push(`${viewState.returnBasis === 'total' ? 'Total Return' : 'Price Only'}`);
+        }
+        card2Sub = parts.join(' · ');
+      } else {
+        card2Sub = `${primary.displaySymbol} ${formatPctReturn(pm.totalReturnPct, 1)} vs ${compare.displaySymbol} ${formatPctReturn(compare.metrics.totalReturnPct, 1)}`;
+      }
     }
 
     // Card 3: Price Range in active currency
@@ -757,7 +875,12 @@ export function createStockDetailController({
         a.displaySymbol.toLowerCase().includes(q) ||
         a.name.toLowerCase().includes(q) ||
         a.sector.toLowerCase().includes(q) ||
-        a.nativeCurrency.toLowerCase().includes(q)
+        a.nativeCurrency.toLowerCase().includes(q) ||
+        (a.underlyingId || '').toLowerCase().includes(q) ||
+        (a.adrId || '').toLowerCase().includes(q) ||
+        (a.trackedIndexId || '').toLowerCase().includes(q) ||
+        (a.exchange === 'ASX' && `${a.id}.asx`.toLowerCase().includes(q)) ||
+        (a.category === 'adr' && 'adr'.includes(q))
       );
     });
 
@@ -776,6 +899,10 @@ export function createStockDetailController({
       {
         title: 'Indexes',
         items: all.filter((a) => a.category === 'index'),
+      },
+      {
+        title: 'India ADRs (NYSE · USD)',
+        items: all.filter((a) => a.category === 'adr'),
       },
       {
         title: 'Global Stocks (USD / AUD)',
@@ -916,6 +1043,17 @@ export function createStockDetailController({
       }
     });
 
+    // Return basis switcher (Total Return adjclose / Price Only close)
+    dom.basisSwitcher?.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-basis]');
+      if (!btn) return;
+      const next = btn.getAttribute('data-basis');
+      if (next && next !== viewState.returnBasis) {
+        viewState.returnBasis = next;
+        render();
+      }
+    });
+
     // Remove comparison chip
     dom.activeChips.addEventListener('click', (ev) => {
       const btn = ev.target.closest('[data-remove-id]');
@@ -940,6 +1078,7 @@ export function createStockDetailController({
     };
     dom.quickEtfs.addEventListener('click', handleToggleBench);
     dom.quickBenchmarks.addEventListener('click', handleToggleBench);
+    dom.quickAdrs?.addEventListener('click', handleToggleBench);
 
     // Add comparison picker
     const addCompare = (id) => {

@@ -137,6 +137,30 @@ const BENCHMARK_DEFS = [
     weeklyVol: 0.0135,
   },
   {
+    id: 'MSCI_INDIA_SC',
+    symbol: 'MSCI_INDIA_SC',
+    displaySymbol: 'MSCI India Small Cap',
+    name: 'MSCI India Small Cap Index (Net TR)',
+    category: 'index',
+    exchange: 'MSCI',
+    sector: 'India Small-Cap Index (NTR)',
+    nativeCurrency: 'USD',
+    anchors: [2400.83, 2035.35, 2304.33, 2546.23, 3116.61, 3828.91, 3955.33, 3743.6, 3641.55, 3670.51, 3779.54],
+    weeklyVol: 0.019,
+  },
+  {
+    id: 'SOL_INDIA_QUAL',
+    symbol: 'SOLINQSN',
+    displaySymbol: 'Solactive India Quality',
+    name: 'Solactive India Quality Select Index (NTR)',
+    category: 'index',
+    exchange: 'Solactive',
+    sector: 'India Quality Index (NTR)',
+    nativeCurrency: 'AUD',
+    anchors: [4618.92, 4089.35, 4492.56, 4920.62, 5442.13, 6140.28, 6411.85, 6439.99, 6209.03, 5360.74, 6162.58],
+    weeklyVol: 0.017,
+  },
+  {
     id: 'NASDAQ100',
     symbol: 'NASDAQ100',
     displaySymbol: 'NASDAQ 100',
@@ -198,6 +222,48 @@ const BENCHMARK_DEFS = [
     weeklyVol: 0.016,
   },
   {
+    id: 'INDY',
+    symbol: 'INDY',
+    displaySymbol: 'INDY',
+    name: 'iShares India 50 ETF',
+    category: 'etf',
+    exchange: 'NASDAQ',
+    sector: 'India Nifty 50 ETF',
+    nativeCurrency: 'USD',
+    trackedIndexId: 'NIFTY50',
+    expenseRatioPct: 0.65,
+    anchors: [38.71, 34.65, 36.15, 38.95, 42.69, 46.55, 44.6, 47.55, 46.55, 41.18, 44.29],
+    weeklyVol: 0.0155,
+  },
+  {
+    id: 'NDIA',
+    symbol: 'NDIA.AX',
+    displaySymbol: 'NDIA.AX',
+    name: 'Global X India Nifty 50 ETF',
+    category: 'etf',
+    exchange: 'ASX',
+    sector: 'India Nifty 50 ETF',
+    nativeCurrency: 'AUD',
+    trackedIndexId: 'NIFTY50',
+    expenseRatioPct: 0.69,
+    anchors: [53.26, 49.76, 55.14, 59.63, 63.69, 72.02, 74.58, 74.04, 70.15, 62.09, 69.81],
+    weeklyVol: 0.0155,
+  },
+  {
+    id: 'SMIN',
+    symbol: 'SMIN',
+    displaySymbol: 'SMIN',
+    name: 'iShares MSCI India Small-Cap ETF',
+    category: 'etf',
+    exchange: 'Cboe BZX',
+    sector: 'India Small-Cap ETF',
+    nativeCurrency: 'USD',
+    trackedIndexId: 'MSCI_INDIA_SC',
+    expenseRatioPct: 0.74,
+    anchors: [53.54, 44.81, 45.24, 52.81, 63.65, 73.76, 74.28, 74.74, 69.46, 70.26, 71.61],
+    weeklyVol: 0.019,
+  },
+  {
     id: 'SPY',
     symbol: 'SPY',
     displaySymbol: 'SPY',
@@ -206,6 +272,8 @@ const BENCHMARK_DEFS = [
     exchange: 'NYSE Arca',
     sector: 'US Large-Cap ETF',
     nativeCurrency: 'USD',
+    trackedIndexId: 'SP500',
+    expenseRatioPct: 0.09,
     anchors: [465.2, 381.4, 383.2, 441.2, 473.1, 545.0, 592.8, 610.8, 640.7, 659.8, 683.2],
     weeklyVol: 0.014,
   },
@@ -218,6 +286,8 @@ const BENCHMARK_DEFS = [
     exchange: 'NASDAQ',
     sector: 'US Tech & Growth ETF',
     nativeCurrency: 'USD',
+    trackedIndexId: 'NASDAQ100',
+    expenseRatioPct: 0.2,
     anchors: [388.0, 282.1, 270.6, 367.8, 411.0, 483.8, 524.8, 537.9, 560.8, 574.5, 592.4],
     weeklyVol: 0.019,
   },
@@ -230,19 +300,23 @@ const BENCHMARK_DEFS = [
     exchange: 'ASX',
     sector: 'Australia Broad ETF',
     nativeCurrency: 'AUD',
+    trackedIndexId: 'ASX200',
+    expenseRatioPct: 0.07,
     anchors: [90.6, 81.2, 88.1, 88.9, 93.4, 96.1, 102.3, 103.0, 104.4, 105.1, 106.5],
     weeklyVol: 0.0125,
   },
   {
     id: 'IIND',
-    symbol: 'IIND',
-    displaySymbol: 'IIND',
+    symbol: 'IIND.AX',
+    displaySymbol: 'IIND.AX',
     name: 'Betashares India Quality ETF',
     category: 'etf',
     exchange: 'ASX',
     sector: 'India Quality ETF',
     nativeCurrency: 'AUD',
-    anchors: [9.45, 8.62, 9.65, 10.02, 10.95, 12.18, 12.64, 12.82, 13.05, 13.24, 13.45],
+    trackedIndexId: 'SOL_INDIA_QUAL',
+    expenseRatioPct: 0.8,
+    anchors: [9.57, 8.47, 9.2, 9.93, 10.7, 11.92, 12.34, 12.04, 11.59, 10.01, 11.26],
     weeklyVol: 0.0165,
   },
   {
@@ -254,6 +328,8 @@ const BENCHMARK_DEFS = [
     exchange: 'ASX',
     sector: 'US Tech ETF (AUD)',
     nativeCurrency: 'AUD',
+    trackedIndexId: 'NASDAQ100',
+    expenseRatioPct: 0.48,
     anchors: [32.4, 24.4, 24.0, 33.1, 36.4, 43.8, 49.9, 50.2, 52.6, 52.5, 54.8],
     weeklyVol: 0.0195,
   },
@@ -266,6 +342,8 @@ const BENCHMARK_DEFS = [
     exchange: 'NSE',
     sector: 'India Nifty 50 ETF',
     nativeCurrency: 'INR',
+    trackedIndexId: 'NIFTY50',
+    expenseRatioPct: 0.04,
     anchors: [194.5, 177.9, 205.9, 212.2, 241.9, 265.0, 272.7, 278.0, 282.2, 285.2, 289.4],
     weeklyVol: 0.0135,
   },
@@ -346,6 +424,74 @@ const GLOBAL_STOCK_DEFS = [
   },
 ];
 
+const ADR_DEFS = [
+  {
+    id: 'HDB',
+    symbol: 'HDB',
+    displaySymbol: 'HDB (ADR)',
+    name: 'HDFC Bank Ltd. (NYSE ADR)',
+    category: 'adr',
+    exchange: 'NYSE',
+    sector: 'Financial Services',
+    nativeCurrency: 'USD',
+    underlyingId: 'HDFCBANK',
+    adrRatio: '1 ADR = 3 NSE shares',
+    anchors: [31.63, 28.91, 33.42, 34.85, 33.56, 32.17, 32.3, 38.51, 36.48, 25.77, 28.23],
+    weeklyVol: 0.019,
+  },
+  {
+    id: 'IBN',
+    symbol: 'IBN',
+    displaySymbol: 'IBN (ADR)',
+    name: 'ICICI Bank Ltd. (NYSE ADR)',
+    category: 'adr',
+    exchange: 'NYSE',
+    sector: 'Financial Services',
+    nativeCurrency: 'USD',
+    underlyingId: 'ICICIBANK',
+    adrRatio: '1 ADR = 2 NSE shares',
+    anchors: [19.33, 18.37, 21.56, 23.08, 23.84, 28.81, 30.46, 33.87, 29.99, 29.49, 36.82],
+    weeklyVol: 0.02,
+  },
+  {
+    id: 'RDY',
+    symbol: 'RDY',
+    displaySymbol: 'RDY (ADR)',
+    name: "Dr. Reddy's Laboratories Ltd. (NYSE ADR)",
+    category: 'adr',
+    exchange: 'NYSE',
+    sector: 'Healthcare',
+    nativeCurrency: 'USD',
+    underlyingId: 'DRREDDY',
+    adrRatio: '1 ADR = 1 NSE share',
+    anchors: [12.56, 11.18, 10.52, 12.62, 13.92, 15.24, 15.86, 15.07, 13.86, 14.38, 14.74],
+    weeklyVol: 0.02,
+  },
+  {
+    id: 'INFY_ADR',
+    symbol: 'INFY',
+    displaySymbol: 'INFY (ADR)',
+    name: 'Infosys Ltd. (NYSE ADR)',
+    category: 'adr',
+    exchange: 'NYSE',
+    sector: 'Information Technology',
+    nativeCurrency: 'USD',
+    underlyingId: 'INFY',
+    adrRatio: '1 ADR = 1 NSE share',
+    anchors: [24.73, 18.67, 17.92, 16.07, 18.38, 18.62, 22.48, 18.52, 18.15, 11.16, 11.97],
+    weeklyVol: 0.023,
+  },
+];
+
+const UNDERLYING_TO_ADR = new Map(ADR_DEFS.map((def) => [def.underlyingId, def]));
+const INDEX_TO_ETFS = new Map();
+for (const def of BENCHMARK_DEFS) {
+  if (def.trackedIndexId) {
+    if (!INDEX_TO_ETFS.has(def.trackedIndexId)) INDEX_TO_ETFS.set(def.trackedIndexId, []);
+    INDEX_TO_ETFS.get(def.trackedIndexId).push(def.id);
+  }
+}
+
 // Calibrated 5-year relative multipliers (ending at 1.00 on Dec 17, 2026) for key stocks & sectors.
 // Each array has 11 semi-annual points (Dec 21 -> Dec 26), normalized so final point = 1.00.
 const STOCK_PROFILES = {
@@ -364,6 +510,7 @@ const STOCK_PROFILES = {
   TRENT: { curve: [0.19, 0.2, 0.24, 0.31, 0.54, 0.94, 1.24, 1.04, 0.98, 0.99, 1.0], vol: 0.03 },
   MARUTI: { curve: [0.55, 0.62, 0.63, 0.72, 0.77, 0.91, 0.84, 0.91, 0.95, 0.98, 1.0], vol: 0.02 },
   SUNPHARMA: { curve: [0.43, 0.46, 0.55, 0.56, 0.69, 0.83, 0.99, 0.96, 0.97, 0.98, 1.0], vol: 0.019 },
+  DRREDDY: { curve: [0.69, 0.64, 0.64, 0.77, 0.86, 0.95, 1.03, 0.97, 0.93, 1.02, 1.0], vol: 0.019 },
   BAJFINANCE: { curve: [0.74, 0.59, 0.68, 0.75, 0.76, 0.74, 0.74, 0.88, 0.93, 0.97, 1.0], vol: 0.024 },
   BEL: { curve: [0.2, 0.23, 0.29, 0.36, 0.53, 0.89, 0.87, 0.92, 0.95, 0.98, 1.0], vol: 0.028 },
   TVSMOTOR: { curve: [0.16, 0.19, 0.25, 0.31, 0.47, 0.56, 0.59, 0.74, 0.86, 0.94, 1.0], vol: 0.026 },
@@ -394,6 +541,7 @@ const SECTOR_BASE_CURVES = {
 // Precompute normalized relative series (ending at 1.0) for each stock and benchmark
 const benchmarkSeriesCache = new Map();
 const globalStockSeriesCache = new Map();
+const adrSeriesCache = new Map();
 const normalizedStockCache = new Map();
 
 for (const def of BENCHMARK_DEFS) {
@@ -405,6 +553,10 @@ for (const def of GLOBAL_STOCK_DEFS) {
     def.id,
     buildAnchoredSeries(`GLOBAL:${def.id}`, def.anchors, def.weeklyVol)
   );
+}
+
+for (const def of ADR_DEFS) {
+  adrSeriesCache.set(def.id, buildAnchoredSeries(`ADR:${def.id}`, def.anchors, def.weeklyVol));
 }
 
 function getNormalizedStockCurve(symbol, sector) {
@@ -468,6 +620,7 @@ export function buildAssetCatalog(fundStates) {
   for (const [symbol, s] of stockMeta.entries()) {
     const rel = getNormalizedStockCurve(symbol, s.sector);
     const livePrice = Number(s.price) > 0 ? Number(s.price) : 100;
+    const pairedAdr = UNDERLYING_TO_ADR.get(symbol);
     assets.set(symbol, {
       id: symbol,
       symbol,
@@ -478,6 +631,8 @@ export function buildAssetCatalog(fundStates) {
       sector: s.sector,
       nativeCurrency: 'INR',
       isIndex: false,
+      adrId: pairedAdr?.id || null,
+      adrRatio: pairedAdr?.adrRatio || null,
       memberships: memberships.get(symbol) || [],
       latestPrice: livePrice,
       prices: rel.map((r) => r * livePrice),
@@ -503,6 +658,9 @@ export function buildAssetCatalog(fundStates) {
       sector: def.sector,
       nativeCurrency: def.nativeCurrency,
       isIndex: def.category === 'index',
+      trackedIndexId: def.trackedIndexId || null,
+      expenseRatioPct: def.expenseRatioPct ?? null,
+      trackedByEtfIds: INDEX_TO_ETFS.get(def.id) || [],
       memberships: [],
       latestPrice: liveEnd,
       prices: scale === 1 ? baseSeries : baseSeries.map((p) => p * scale),
@@ -528,19 +686,51 @@ export function buildAssetCatalog(fundStates) {
     });
   }
 
+  // 4. India ADRs (NYSE · USD)
+  for (const def of ADR_DEFS) {
+    const series = adrSeriesCache.get(def.id);
+    assets.set(def.id, {
+      id: def.id,
+      symbol: def.symbol,
+      displaySymbol: def.displaySymbol,
+      name: def.name,
+      category: 'adr',
+      exchange: def.exchange,
+      sector: def.sector,
+      nativeCurrency: def.nativeCurrency,
+      isIndex: false,
+      underlyingId: def.underlyingId,
+      adrRatio: def.adrRatio,
+      memberships: [],
+      latestPrice: series[series.length - 1],
+      prices: series,
+    });
+  }
+
   return assets;
 }
 
 export const QUICK_BENCHMARK_IDS = ['SP500', 'NIFTY50', 'NASDAQ100', 'ASX200', 'INCO'];
-export const QUICK_INDEX_IDS = ['SP500', 'NIFTY50', 'NASDAQ100', 'ASX200'];
+export const QUICK_INDEX_IDS = [
+  'SP500',
+  'NIFTY50',
+  'NASDAQ100',
+  'ASX200',
+  'MSCI_INDIA_SC',
+  'SOL_INDIA_QUAL',
+];
+export const QUICK_ADR_IDS = ['HDB', 'IBN', 'RDY', 'INFY_ADR'];
 export const QUICK_ETF_IDS = [
+  'INDY',
+  'NDIA',
+  'SMIN',
+  'IIND',
   'INCO',
   'INDA',
   'EPI',
   'SPY',
   'QQQ',
   'VAS',
-  'IIND',
   'NDQ',
   'NIFTYBEES',
 ];
@@ -556,11 +746,19 @@ export const FX_YAHOO_SYMBOLS = {
   usdAud: 'AUD=X',
 };
 
+export const MSCI_INDEX_MAP = {
+  MSCI_INDIA_SC: { code: '655072', currency: 'USD', variant: 'NETR' },
+};
+
 const YAHOO_SYMBOL_MAP = {
   SP500: '^GSPC',
   NIFTY50: '^NSEI',
   NASDAQ100: '^NDX',
   ASX200: '^AXJO',
+  SOL_INDIA_QUAL: 'DE000SLA7YW2.SG',
+  INDY: 'INDY',
+  NDIA: 'NDIA.AX',
+  SMIN: 'SMIN',
   INCO: 'INCO',
   INDA: 'INDA',
   EPI: 'EPI',
@@ -576,6 +774,10 @@ const YAHOO_SYMBOL_MAP = {
   JPM: 'JPM',
   CBA: 'CBA.AX',
   BHP: 'BHP.AX',
+  HDB: 'HDB',
+  IBN: 'IBN',
+  RDY: 'RDY',
+  INFY_ADR: 'INFY',
   TATAMOTORS: 'TMPV.NS', // Tata Motors demerged to TMPV on NSE
 };
 

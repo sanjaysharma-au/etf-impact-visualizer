@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FX_YAHOO_SYMBOLS, getYahooSymbol } from './src/data/marketHistory.js';
+import { FX_YAHOO_SYMBOLS, MSCI_INDEX_MAP, getYahooSymbol } from './src/data/marketHistory.js';
 import { alignMarketSeries, snapToMonthStart, snapToTradingWeekMonday } from './src/engine/performance.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -27,8 +27,82 @@ const RANGE_MAP = {
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const yahooCache = new Map(); // key -> { ts, data }
 
-async function fetchYahooSeries(yahooSymbol, { yRange, yInterval, isWeekly, isMonthly }) {
-  const key = `${yahooSymbol}|${yRange}|${yInterval}`;
+const MSCI_RANGE_DAYS = {
+  '1M': 45,
+  '3M': 105,
+  '6M': 195,
+  '1Y': 380,
+  '3Y': 1120,
+  '5Y': 1850,
+  '7Y': 2580,
+  '10Y': 3680,
+};
+
+function toCompactDate(dateObj) {
+  return dateObj.toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+async function fetchMsciSeries(msciCfg, rangeKey, { isWeekly, isMonthly }) {
+  const key = `MSCI|${msciCfg.code}|${msciCfg.currency}|${msciCfg.variant}|${rangeKey}`;
+  const cached = yahooCache.get(key);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const now = new Date();
+  const endDate = toCompactDate(now);
+  let startDate = '20050101';
+  if (rangeKey === 'YTD') {
+    startDate = `${now.getUTCFullYear() - 1}1228`;
+  } else if (MSCI_RANGE_DAYS[rangeKey]) {
+    const startMs = now.getTime() - MSCI_RANGE_DAYS[rangeKey] * 86400 * 1000;
+    startDate = toCompactDate(new Date(startMs));
+  }
+
+  const freq = isMonthly ? 'END_OF_MONTH' : 'DAILY';
+  const url = `https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph?currency_symbol=${encodeURIComponent(msciCfg.currency)}&index_variant=${encodeURIComponent(msciCfg.variant)}&start_date=${startDate}&end_date=${endDate}&data_frequency=${freq}&index_codes=${encodeURIComponent(msciCfg.code)}`;
+  const resp = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!resp.ok) {
+    throw new Error(`MSCI HTTP ${resp.status} for ${msciCfg.code}`);
+  }
+  const json = await resp.json();
+  const levels = json?.indexes?.INDEX_LEVELS;
+  if (!Array.isArray(levels) || !levels.length) {
+    throw new Error(`No MSCI index levels for ${msciCfg.code}`);
+  }
+
+  const byDate = new Map();
+  for (const row of levels) {
+    const price = Number(row?.level_eod);
+    const rawDate = String(row?.calc_date || '');
+    if (!Number.isFinite(price) || price <= 0 || rawDate.length !== 8) continue;
+    let date = `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
+    if (isWeekly) {
+      date = snapToTradingWeekMonday(date);
+    } else if (isMonthly) {
+      // MSCI END_OF_MONTH dates (e.g. 2026-11-30) belong to that same month (2026-11-01)
+      date = `${date.slice(0, 7)}-01`;
+    }
+    byDate.set(date, price);
+  }
+
+  const data = Array.from(byDate.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, price]) => ({ date, price }));
+
+  if (!data.length) {
+    throw new Error(`No valid MSCI prices for ${msciCfg.code}`);
+  }
+
+  yahooCache.set(key, { ts: Date.now(), data });
+  return data;
+}
+
+async function fetchYahooSeries(yahooSymbol, { yRange, yInterval, isWeekly, isMonthly }, { useAdjClose = false } = {}) {
+  const key = `${yahooSymbol}|${yRange}|${yInterval}|${useAdjClose ? 'adj' : 'raw'}`;
   const cached = yahooCache.get(key);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
     return cached.data;
@@ -51,11 +125,14 @@ async function fetchYahooSeries(yahooSymbol, { yRange, yInterval, isWeekly, isMo
   const gmtoffset = Number(result.meta?.gmtoffset) || 0;
   const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
   const closes = result.indicators?.quote?.[0]?.close || [];
+  const adjCloses = useAdjClose ? result.indicators?.adjclose?.[0]?.adjclose || [] : [];
 
   // Deduplicate identical calendar dates keeping the latest positive close
   const byDate = new Map();
   for (let i = 0; i < timestamps.length; i += 1) {
-    const close = Number(closes[i]);
+    const rawAdj = Number(adjCloses[i]);
+    const rawClose = Number(closes[i]);
+    const close = useAdjClose && Number.isFinite(rawAdj) && rawAdj > 0 ? rawAdj : rawClose;
     if (!Number.isFinite(close) || close <= 0) continue;
     let date = new Date((timestamps[i] + gmtoffset) * 1000).toISOString().slice(0, 10);
     if (isWeekly) {
@@ -105,11 +182,19 @@ async function handleHistoryApi(reqUrl, res) {
   const rangeKey = (reqUrl.searchParams.get('range') || '1Y').toUpperCase();
   const cfg = RANGE_MAP[rangeKey] || RANGE_MAP['1Y'];
   const normalizedRange = RANGE_MAP[rangeKey] ? rangeKey : '1Y';
+  const basis =
+    (reqUrl.searchParams.get('basis') || 'total').toLowerCase() === 'price' ? 'price' : 'total';
+  const useAdjClose = basis === 'total';
+  const usedMsci = requested.some((id) => Boolean(MSCI_INDEX_MAP[id]));
 
-  const assetPromises = requested.map((id) => fetchYahooSeries(getYahooSymbol(id), cfg));
+  const assetPromises = requested.map((id) =>
+    MSCI_INDEX_MAP[id]
+      ? fetchMsciSeries(MSCI_INDEX_MAP[id], normalizedRange, cfg)
+      : fetchYahooSeries(getYahooSymbol(id), cfg, { useAdjClose })
+  );
   const [fxInrResult, fxAudResult, ...assetResults] = await Promise.allSettled([
-    fetchYahooSeries(FX_YAHOO_SYMBOLS.usdInr, cfg),
-    fetchYahooSeries(FX_YAHOO_SYMBOLS.usdAud, cfg),
+    fetchYahooSeries(FX_YAHOO_SYMBOLS.usdInr, cfg, { useAdjClose: false }),
+    fetchYahooSeries(FX_YAHOO_SYMBOLS.usdAud, cfg, { useAdjClose: false }),
     ...assetPromises,
   ]);
 
@@ -159,7 +244,8 @@ async function handleHistoryApi(reqUrl, res) {
 
   sendJson(res, 200, {
     ok: true,
-    source: 'yahoo',
+    source: usedMsci ? 'yahoo+msci' : 'yahoo',
+    basis,
     range: normalizedRange,
     interval: cfg.yInterval,
     dates: aligned.dates,

@@ -23,6 +23,7 @@ import {
 } from './charts/svgCharts.js';
 import { createStockDetailController } from './views/stockDetail.js';
 import { createMacroDashboardController } from './views/macroDashboard.js';
+import { createRetirementViewController } from './views/retirementView.js';
 
 function createInitialFundState(fund) {
   return {
@@ -50,9 +51,10 @@ function escapeHtml(str) {
 const state = {
   activeFundId: DEFAULT_FUND_ID,
   fundStates: Object.fromEntries(FUNDS.map((f) => [f.id, createInitialFundState(f)])),
-  route: 'home', // 'home' | 'stock' | 'macro'
+  route: 'home', // 'home' | 'stock' | 'macro' | 'retirement'
   detailSymbol: null,
   macroCountry: 'india', // 'india' | 'us' | 'aus'
+  retireCountry: 'aus', // 'india' | 'aus'
   mode: 'single', // 'single' | 'scenario'
   inputUnit: 'pct', // 'pct' | 'price'
   explorerTab: 'treemap', // 'treemap' | 'ranking' | 'sectors' | 'table'
@@ -86,6 +88,7 @@ const els = {
   baseIndexInput: document.getElementById('baseIndexInput'),
   compareFundBtn: document.getElementById('compareFundBtn'),
   macroNavSwitcher: document.getElementById('macroNavSwitcher'),
+  openRetirementBtn: document.getElementById('openRetirementBtn'),
   openDataModalBtn: document.getElementById('openDataModalBtn'),
   resetAllBtn: document.getElementById('resetAllBtn'),
   modeBar: document.getElementById('modeBar'),
@@ -99,6 +102,7 @@ const els = {
   scenarioView: document.getElementById('scenarioView'),
   stockDetailView: document.getElementById('stockDetailView'),
   macroDashboardView: document.getElementById('macroDashboardView'),
+  retirementView: document.getElementById('retirementView'),
   footerNote: document.getElementById('footerNote'),
 
   // Single-stock controls
@@ -977,6 +981,27 @@ const macroDashboard = createMacroDashboardController({
   onHoverTooltip: handleTooltip,
 });
 
+const retirementView = createRetirementViewController({
+  rootEl: els.retirementView,
+  onBack: () => navigateHome(),
+  onSwitchCountry: (country) => navigateToRetirement(country),
+  onHoverTooltip: handleTooltip,
+});
+
+function navigateToRetirement(country = state.retireCountry, { pushHash = true } = {}) {
+  const valid = country === 'aus' ? 'aus' : 'india';
+  handleTooltip(null, null);
+  state.route = 'retirement';
+  state.retireCountry = valid;
+  const targetHash = `#/retirement/${valid}`;
+  if (pushHash && window.location.hash !== targetHash) {
+    window.location.hash = targetHash;
+  }
+  retirementView.open(valid);
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function navigateToMacro(country = 'india', { pushHash = true } = {}) {
   const valid = country === 'us' || country === 'aus' ? country : 'india';
   handleTooltip(null, null);
@@ -1019,6 +1044,12 @@ function navigateHome({ pushHash = true } = {}) {
 
 function syncRouteFromHash() {
   const hash = window.location.hash || '';
+  const retireMatch = hash.match(/^#\/retirement(?:\/(india|aus))?(?:[/?#]|$)/i);
+  if (retireMatch) {
+    const c = (retireMatch[1] || state.retireCountry || 'india').toLowerCase();
+    navigateToRetirement(c, { pushHash: false });
+    return;
+  }
   const macroMatch = hash.match(/^#\/(india|us|aus)(?:[/?#]|$)/i);
   if (macroMatch) {
     navigateToMacro(macroMatch[1].toLowerCase(), { pushHash: false });
@@ -1051,7 +1082,8 @@ function render() {
 
   const isStockRoute = state.route === 'stock';
   const isMacroRoute = state.route === 'macro';
-  const isHomeRoute = !isStockRoute && !isMacroRoute;
+  const isRetireRoute = state.route === 'retirement';
+  const isHomeRoute = !isStockRoute && !isMacroRoute && !isRetireRoute;
   const isSingle = state.mode === 'single';
 
   els.modeBar.hidden = !isHomeRoute;
@@ -1059,7 +1091,9 @@ function render() {
   els.scenarioView.hidden = !isHomeRoute || isSingle;
   els.stockDetailView.hidden = !isStockRoute;
   els.macroDashboardView.hidden = !isMacroRoute;
+  els.retirementView.hidden = !isRetireRoute;
   els.compareFundBtn.hidden = isStockRoute && state.detailSymbol === getFundAssetId(fund.id);
+  els.openRetirementBtn.classList.toggle('is-active', isRetireRoute);
 
   els.macroNavSwitcher.querySelectorAll('[data-macro-country]').forEach((btn) => {
     const active = isMacroRoute && btn.getAttribute('data-macro-country') === state.macroCountry;
@@ -1075,7 +1109,10 @@ function render() {
   updateBadges();
   updateResetVisibility();
 
-  if (isMacroRoute) {
+  if (isRetireRoute) {
+    els.footerNote.textContent =
+      'Educational planning tool using FY 2026–27 statutory baselines (Australia: 12% SG, A$32,500 concessional cap, Preservation Age 60, Age Pension assets test from 67; India: EPF 8.25%, PPF 7.1% / ₹1.5L cap, NPS 60/40 & pre-60 20/80 annuity rules). Returns, taxes, and pension thresholds are simplified estimates — not financial advice.';
+  } else if (isMacroRoute) {
     els.footerNote.textContent = macroDashboard.getFooterNote();
   } else if (isStockRoute) {
     els.footerNote.textContent =
@@ -1096,7 +1133,7 @@ function switchFund(nextFundId) {
   const changed = nextFundId !== state.activeFundId;
   state.activeFundId = nextFundId;
   handleTooltip(null, null);
-  if (state.route === 'stock' || state.route === 'macro') {
+  if (state.route === 'stock' || state.route === 'macro' || state.route === 'retirement') {
     state.route = 'home';
     if (window.location.hash && window.location.hash !== '#/') {
       window.location.hash = '#/';
@@ -1142,6 +1179,12 @@ function bindEvents() {
     } else {
       navigateToMacro(country);
     }
+  });
+
+  // Open Retirement Calculator (India & Australia)
+  els.openRetirementBtn.addEventListener('click', () => {
+    if (state.route === 'retirement') navigateHome();
+    else navigateToRetirement(state.retireCountry);
   });
 
   // Browser back/forward hash routing

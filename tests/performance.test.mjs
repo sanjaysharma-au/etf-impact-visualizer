@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import {
   FX_SERIES,
   HISTORY_DATES,
+  MSCI_INDEX_MAP,
+  QUICK_ADR_IDS,
   QUICK_BENCHMARK_IDS,
   QUICK_ETF_IDS,
   buildAssetCatalog,
@@ -194,13 +196,16 @@ describe('Market history catalog & timeframe slicing', () => {
   it('includes comparable ETFs across USD, AUD, and INR with valid currency conversions', () => {
     const catalog = buildAssetCatalog(null);
     const expectedCurrencies = {
+      INDY: 'USD',
+      NDIA: 'AUD',
+      SMIN: 'USD',
+      IIND: 'AUD',
       INCO: 'USD',
       INDA: 'USD',
       EPI: 'USD',
       SPY: 'USD',
       QQQ: 'USD',
       VAS: 'AUD',
-      IIND: 'AUD',
       NDQ: 'AUD',
       NIFTYBEES: 'INR',
     };
@@ -221,6 +226,79 @@ describe('Market history catalog & timeframe slicing', () => {
         });
         assert.equal(conv.prices.length, HISTORY_DATES.length);
         assert.equal(conv.displayCurrency, target === 'RAW' ? currency : target);
+        assert.ok(conv.prices.every((p) => Number.isFinite(p) && p > 0));
+      }
+    }
+  });
+
+  it('includes paired India ADRs and NSE underlyings with clean cross-currency conversions', () => {
+    const catalog = buildAssetCatalog(null);
+    const expectedPairs = [
+      { adrId: 'HDB', underlyingId: 'HDFCBANK' },
+      { adrId: 'IBN', underlyingId: 'ICICIBANK' },
+      { adrId: 'RDY', underlyingId: 'DRREDDY' },
+      { adrId: 'INFY_ADR', underlyingId: 'INFY' },
+    ];
+    assert.deepEqual(QUICK_ADR_IDS, expectedPairs.map((p) => p.adrId));
+
+    for (const { adrId, underlyingId } of expectedPairs) {
+      const adr = catalog.get(adrId);
+      const underlying = catalog.get(underlyingId);
+      assert.ok(adr, `Missing ADR ${adrId}`);
+      assert.ok(underlying, `Missing underlying ${underlyingId}`);
+      assert.equal(adr.category, 'adr');
+      assert.equal(adr.nativeCurrency, 'USD');
+      assert.equal(adr.underlyingId, underlyingId);
+      assert.ok(adr.adrRatio);
+      assert.equal(underlying.adrId, adrId);
+      assert.equal(underlying.nativeCurrency, 'INR');
+      assert.equal(adr.prices.length, HISTORY_DATES.length);
+      assert.equal(underlying.prices.length, HISTORY_DATES.length);
+
+      for (const target of ['RAW', 'USD', 'AUD', 'INR']) {
+        const conv = convertPriceSeries({
+          prices: adr.prices,
+          nativeCurrency: adr.nativeCurrency,
+          targetCurrency: target,
+          fxSeries: FX_SERIES,
+        });
+        assert.equal(conv.prices.length, HISTORY_DATES.length);
+        assert.equal(conv.displayCurrency, target === 'RAW' ? 'USD' : target);
+        assert.ok(conv.prices.every((p) => Number.isFinite(p) && p > 0));
+      }
+    }
+  });
+
+  it('links INDY, NDIA.AX, SMIN, and IIND.AX to their exact underlying indexes for drag tracking', () => {
+    const catalog = buildAssetCatalog(null);
+    const dragPairs = [
+      { etfId: 'INDY', etfCur: 'USD', indexId: 'NIFTY50', indexCur: 'INR', mer: 0.65 },
+      { etfId: 'NDIA', etfCur: 'AUD', indexId: 'NIFTY50', indexCur: 'INR', mer: 0.69 },
+      { etfId: 'SMIN', etfCur: 'USD', indexId: 'MSCI_INDIA_SC', indexCur: 'USD', mer: 0.74 },
+      { etfId: 'IIND', etfCur: 'AUD', indexId: 'SOL_INDIA_QUAL', indexCur: 'AUD', mer: 0.8 },
+    ];
+
+    for (const { etfId, etfCur, indexId, indexCur, mer } of dragPairs) {
+      const etf = catalog.get(etfId);
+      const idx = catalog.get(indexId);
+      assert.ok(etf, `Missing ETF ${etfId}`);
+      assert.ok(idx, `Missing underlying index ${indexId}`);
+      assert.equal(etf.nativeCurrency, etfCur);
+      assert.equal(idx.nativeCurrency, indexCur);
+      assert.equal(etf.trackedIndexId, indexId);
+      assert.equal(etf.expenseRatioPct, mer);
+      assert.ok(idx.trackedByEtfIds.includes(etfId), `${indexId} should link back to ${etfId}`);
+      assert.equal(idx.prices.length, HISTORY_DATES.length);
+      assert.ok(idx.prices.every((p) => Number.isFinite(p) && p > 0));
+
+      for (const target of ['RAW', 'USD', 'AUD', 'INR']) {
+        const conv = convertPriceSeries({
+          prices: idx.prices,
+          nativeCurrency: idx.nativeCurrency,
+          targetCurrency: target,
+          fxSeries: FX_SERIES,
+        });
+        assert.equal(conv.prices.length, HISTORY_DATES.length);
         assert.ok(conv.prices.every((p) => Number.isFinite(p) && p > 0));
       }
     }
@@ -292,10 +370,22 @@ describe('Live market series alignment & Yahoo ticker mapping', () => {
     assert.equal(getYahooSymbol('INDA'), 'INDA');
     assert.equal(getYahooSymbol('VAS'), 'VAS.AX');
     assert.equal(getYahooSymbol('IIND'), 'IIND.AX');
+    assert.equal(getYahooSymbol('INDY'), 'INDY');
+    assert.equal(getYahooSymbol('NDIA'), 'NDIA.AX');
+    assert.equal(getYahooSymbol('SMIN'), 'SMIN');
+    assert.equal(getYahooSymbol('SOL_INDIA_QUAL'), 'DE000SLA7YW2.SG');
+    assert.equal(MSCI_INDEX_MAP.MSCI_INDIA_SC.code, '655072');
     assert.equal(getYahooSymbol('NIFTYBEES'), 'NIFTYBEES.NS');
     assert.equal(getYahooSymbol('AAPL'), 'AAPL');
     assert.equal(getYahooSymbol('CBA'), 'CBA.AX');
     assert.equal(getYahooSymbol('HDFCBANK'), 'HDFCBANK.NS');
+    assert.equal(getYahooSymbol('HDB'), 'HDB');
+    assert.equal(getYahooSymbol('ICICIBANK'), 'ICICIBANK.NS');
+    assert.equal(getYahooSymbol('IBN'), 'IBN');
+    assert.equal(getYahooSymbol('DRREDDY'), 'DRREDDY.NS');
+    assert.equal(getYahooSymbol('RDY'), 'RDY');
+    assert.equal(getYahooSymbol('INFY'), 'INFY.NS');
+    assert.equal(getYahooSymbol('INFY_ADR'), 'INFY');
     assert.equal(getYahooSymbol('TATAMOTORS'), 'TMPV.NS');
   });
 });

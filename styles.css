@@ -304,6 +304,19 @@ body {
   color: #ffffff;
 }
 
+.retire-nav-btn {
+  border-color: #ddd6fe;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.retire-nav-btn:hover,
+.retire-nav-btn.is-active {
+  background: #7c3aed;
+  border-color: #7c3aed;
+  color: #ffffff;
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--muted);
@@ -1621,6 +1634,45 @@ body {
   color: #93c5fd;
 }
 
+.tt-note {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  max-width: 290px;
+  white-space: normal;
+  background: rgba(217, 119, 6, 0.18);
+  border-left: 2.5px solid #f59e0b;
+  color: #fde68a;
+}
+
+.tt-note strong {
+  display: block;
+  color: #fbbf24;
+  margin-bottom: 2px;
+}
+
+.tt-note.is-muted {
+  background: rgba(148, 163, 184, 0.14);
+  border-left-color: #94a3b8;
+  color: #cbd5e1;
+}
+
+.tt-note.is-muted strong {
+  color: #e2e8f0;
+}
+
+.tt-note.is-debt2 {
+  background: rgba(16, 185, 129, 0.18);
+  border-left-color: #10b981;
+  color: #a7f3d0;
+}
+
+.tt-note.is-debt2 strong {
+  color: #34d399;
+}
+
 /* Modal */
 .modal {
   border: none;
@@ -2710,8 +2762,240 @@ body {
   height: auto;
 }
 
+/* ===========================
+   Retirement Calculator
+   =========================== */
+
+.retirement-view[hidden] {
+  display: none;
+}
+
+.retirement-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.retire-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.retire-presets .preset-btn.is-active {
+  background: #7c3aed;
+  border-color: #7c3aed;
+  color: #ffffff;
+}
+
+.retire-controls-panel {
+  gap: 14px;
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+}
+
+.retire-section-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.retire-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rule-chip {
+  font-size: 10px;
+  font-weight: 700;
+  color: #6d28d9;
+  background: #ede9fe;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.retire-field-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.retire-field-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.retire-field-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.retire-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.retire-field .text-input {
+  width: 100%;
+}
+
+.retire-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.retire-field-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.retire-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.retire-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.retire-toggle input {
+  margin-top: 2px;
+  accent-color: #7c3aed;
+}
+
+.retire-toggle small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.retire-subpanel {
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.debt2-chip {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #065f46;
+  background: #d1fae5;
+  vertical-align: middle;
+}
+
+.cap-meter-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.cap-meter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+/* Insights Strip */
+.retire-insights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.insight-card {
+  border-radius: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.insight-card.is-ok {
+  background: var(--pos-soft);
+  border-color: var(--pos-border);
+}
+
+.insight-card.is-warn {
+  background: var(--neg-soft);
+  border-color: var(--neg-border);
+}
+
+.insight-card.is-info {
+  background: var(--accent-soft);
+  border-color: #bfdbfe;
+}
+
+.insight-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.insight-body {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+
+.phase-pill {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.phase-pill.is-accumulate {
+  background: #e2e8f0;
+  color: var(--ink-2);
+}
+
+.phase-pill.is-bridge {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.phase-pill.is-retired {
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+
 /* Responsive */
 @media (max-width: 1080px) {
+  .retire-insights-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .retire-controls-panel {
+    max-height: none;
+  }
   .pulse-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

@@ -52,6 +52,10 @@
             <button class="macro-nav-seg" data-macro-country="aus" type="button" role="tab" aria-selected="false">AUS</button>
           </div>
 
+          <button id="openRetirementBtn" class="btn btn-secondary retire-nav-btn" type="button" title="India & Australia Retirement Calculator">
+            Retirement
+          </button>
+
           <button id="openDataModalBtn" class="btn btn-secondary" type="button">
             Edit Data / CSV
           </button>
@@ -462,6 +466,10 @@
                 <span class="field-label">Chart Scale</span>
                 <div id="scaleSwitcher" class="mini-tabs" role="group" aria-label="Chart display scale"></div>
               </div>
+              <div class="toolbar-sub-group">
+                <span class="field-label">Return Basis</span>
+                <div id="basisSwitcher" class="mini-tabs" role="group" aria-label="Return basis"></div>
+              </div>
             </div>
           </div>
           <div id="currencyStatusNote" class="currency-status-note"></div>
@@ -483,13 +491,17 @@
                 <span class="bench-group-label">Indexes:</span>
                 <div id="quickBenchmarkPills" class="quick-bench-pills"></div>
               </div>
+              <div class="quick-bench-group">
+                <span class="bench-group-label">ADRs:</span>
+                <div id="quickAdrPills" class="quick-bench-pills"></div>
+              </div>
             </div>
             <div class="picker-wrap compare-add-wrap">
               <input
                 id="compareAddInput"
                 type="text"
                 class="text-input compact"
-                placeholder="+ Add stock, ETF, or index (e.g. INDA, SPY, IIND, HDFCBANK)…"
+                placeholder="+ Add stock, ADR, ETF, or index (e.g. INDY, NDIA.AX, SMIN, IIND.AX, HDB)…"
                 autocomplete="off"
               />
               <div id="compareAddDropdown" class="picker-dropdown" role="listbox" hidden></div>
@@ -685,6 +697,75 @@
           </div>
           <div id="hfSparklineGrid" class="hf-grid"></div>
         </section>
+      </main>
+
+      <!-- Main Workspace: RETIREMENT CALCULATOR (India & Australia) -->
+      <main id="retirementView" class="retirement-view" hidden>
+        <div class="stock-nav-bar">
+          <div class="stock-nav-left">
+            <button id="retireBackBtn" class="btn btn-secondary compact" type="button">
+              ← Back to Simulator
+            </button>
+            <div class="india-title-group">
+              <h2 class="india-page-title">Retirement Calculator (India &amp; Australia)</h2>
+              <span class="india-page-sub">EPF · PPF · NPS Tier 1 (60/40) · Equity MF &amp; Superannuation (12% SG) · Preservation 60 · Age Pension</span>
+            </div>
+          </div>
+          <div class="stock-nav-right">
+            <div id="retireValueModeSwitcher" class="mini-tabs" role="group" aria-label="Display dollars mode"></div>
+          </div>
+        </div>
+
+        <div class="india-filter-bar">
+          <div id="retireCountrySwitcher" class="segmented macro-country-switcher" role="tablist" aria-label="Select retirement country"></div>
+          <div id="retirePresets" class="retire-presets"></div>
+        </div>
+
+        <div class="workspace-grid">
+          <aside id="retireControlsPanel" class="panel control-panel retire-controls-panel"></aside>
+
+          <section class="stage">
+            <div id="retireKpiGrid" class="kpi-grid"></div>
+            <div id="retireInsightsBox" class="retire-insights-grid"></div>
+
+            <article class="panel chart-panel">
+              <div class="panel-header wrap">
+                <div>
+                  <h2 id="retireWealthTitle">Projected Wealth Trajectory</h2>
+                  <p id="retireWealthSub" class="panel-sub"></p>
+                </div>
+                <div id="retireWealthScopeSwitcher" class="mini-tabs" role="group" aria-label="Wealth chart scope"></div>
+              </div>
+              <div id="retireWealthChart" class="chart-container"></div>
+            </article>
+
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2 id="retireCashflowTitle">Annual Retirement Income Mix</h2>
+                  <p id="retireCashflowSub" class="panel-sub"></p>
+                </div>
+              </div>
+              <div id="retireCashflowChart" class="chart-container"></div>
+            </article>
+
+            <article class="panel explorer-panel">
+              <div class="panel-header wrap">
+                <div>
+                  <h2>Year-by-Year Projection</h2>
+                  <p class="panel-sub">Accumulation through drawdown across every retirement account</p>
+                </div>
+                <span id="retireTableModeBadge" class="table-currency-badge">Today's Money (Real)</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead id="retireTableHead"></thead>
+                  <tbody id="retireTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+        </div>
       </main>
 
       <footer class="footer">
