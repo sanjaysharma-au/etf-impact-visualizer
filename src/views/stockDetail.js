@@ -14,6 +14,7 @@ import {
   CURRENCIES,
   CURRENCY_META,
   TIMEFRAMES,
+  calcAdrPremiumMetrics,
   calcSeriesMetrics,
   convertPriceSeries,
   formatAssetPrice,
@@ -55,7 +56,8 @@ export function createStockDetailController({
     currencyMode: 'RAW', // 'RAW' | 'USD' | 'AUD' | 'INR' — raw numbers first!
     timeframe: '1Y',
     scaleMode: 'return', // 'return' | 'growth' | 'price'
-    returnBasis: 'total', // 'total' (adjclose) | 'price' (close)
+    returnBasis: 'total', // 'total' (adjclose) | 'fito' (adjclose + FITO) | 'price' (close)
+    fitoRatePct: 15,
   };
 
   let catalog = null;
@@ -180,8 +182,20 @@ export function createStockDetailController({
     ].slice(0, MAX_SERIES);
   }
 
-  function makeLiveCacheKey(orderedIds, timeframe, basis = viewState.returnBasis) {
-    return `${timeframe}|${basis}|${[...orderedIds].sort().join(',')}`;
+  function getBasisLabel(basis = viewState.returnBasis) {
+    if (basis === 'fito') return `Total + FITO (${viewState.fitoRatePct}%)`;
+    if (basis === 'price') return 'Price Only';
+    return 'Total Return';
+  }
+
+  function makeLiveCacheKey(
+    orderedIds,
+    timeframe,
+    basis = viewState.returnBasis,
+    fitoRatePct = viewState.fitoRatePct
+  ) {
+    const ratePart = basis === 'fito' ? `@${fitoRatePct}` : '';
+    return `${timeframe}|${basis}${ratePart}|${[...orderedIds].sort().join(',')}`;
   }
 
   function updateDataSourceBadge() {
@@ -193,7 +207,8 @@ export function createStockDetailController({
 
   async function fetchLiveHistory(orderedIds, timeframe) {
     const basis = viewState.returnBasis;
-    const cacheKey = makeLiveCacheKey(orderedIds, timeframe, basis);
+    const fitoRatePct = viewState.fitoRatePct;
+    const cacheKey = makeLiveCacheKey(orderedIds, timeframe, basis, fitoRatePct);
     const seq = ++fetchSeq;
     dataStatus = { mode: 'loading', message: 'Loading live market data…' };
     updateDataSourceBadge();
@@ -204,6 +219,9 @@ export function createStockDetailController({
         range: timeframe,
         basis,
       });
+      if (basis === 'fito') {
+        params.set('fitoRate', String(fitoRatePct));
+      }
       const resp = await fetch(`/api/history?${params.toString()}`);
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
@@ -215,7 +233,7 @@ export function createStockDetailController({
       liveCache.set(cacheKey, payload);
       if (seq === fetchSeq) {
         const srcName = payload.source === 'yahoo+msci' ? 'Yahoo Finance & MSCI' : 'Yahoo Finance';
-        const basisName = basis === 'total' ? 'Total Return' : 'Price Only';
+        const basisName = getBasisLabel(basis);
         dataStatus =
           payload.missing && payload.missing.length > 0
             ? {
@@ -252,7 +270,7 @@ export function createStockDetailController({
       fxSlice = livePayload.fxSeries;
       const missingSet = new Set(livePayload.missing || []);
       const srcName = livePayload.source === 'yahoo+msci' ? 'Yahoo Finance & MSCI' : 'Yahoo Finance';
-      const basisName = viewState.returnBasis === 'total' ? 'Total Return' : 'Price Only';
+      const basisName = getBasisLabel(viewState.returnBasis);
       if (missingSet.size > 0) {
         dataStatus = {
           mode: 'live',
@@ -294,11 +312,17 @@ export function createStockDetailController({
           isConverted: converted.isConverted,
         });
 
+        const rawArr = livePayload.rawSeries?.[id];
+        const rawNativePrices =
+          Array.isArray(rawArr) && rawArr.length === dates.length ? rawArr : nativeSlice;
+
         return {
           ...asset,
           color: SERIES_PALETTE[idx % SERIES_PALETTE.length],
           isPrimary: idx === 0,
+          fitoMeta: livePayload.fitoMeta?.[id] || null,
           nativePrices: nativeSlice,
+          rawNativePrices,
           displayPrices: converted.prices,
           displayCurrency: converted.displayCurrency,
           isConverted: converted.isConverted,
@@ -306,11 +330,29 @@ export function createStockDetailController({
         };
       });
 
+      const adrItem = seriesList.find(
+        (s) => s.category === 'adr' && seriesList.some((u) => u.id === s.underlyingId)
+      );
+      const nseItem = adrItem ? seriesList.find((u) => u.id === adrItem.underlyingId) : null;
+      const adrPremium =
+        adrItem && nseItem
+          ? calcAdrPremiumMetrics({
+              adrPricesUsd: adrItem.rawNativePrices,
+              nsePricesInr: nseItem.rawNativePrices,
+              fxSeries: fxSlice,
+              shareRatio: adrItem.adrShareRatio,
+            })
+          : null;
+      const adrPairInfo = adrPremium
+        ? { ...adrPremium, adrDisplay: adrItem.displaySymbol, nseDisplay: nseItem.displaySymbol }
+        : null;
+
       return {
         primary,
         range: { startIdx: 0, endIdx: dates.length - 1, dates },
         fxSlice,
         seriesList,
+        adrPairInfo,
         cat,
         needsFetch: false,
         orderedIds,
@@ -346,6 +388,7 @@ export function createStockDetailController({
         color: SERIES_PALETTE[idx % SERIES_PALETTE.length],
         isPrimary: idx === 0,
         nativePrices: nativeSlice,
+        rawNativePrices: nativeSlice,
         displayPrices: converted.prices,
         displayCurrency: converted.displayCurrency,
         isConverted: converted.isConverted,
@@ -353,7 +396,24 @@ export function createStockDetailController({
       };
     });
 
-    return { primary, range, fxSlice, seriesList, cat, needsFetch: true, orderedIds };
+    const adrItem = seriesList.find(
+      (s) => s.category === 'adr' && seriesList.some((u) => u.id === s.underlyingId)
+    );
+    const nseItem = adrItem ? seriesList.find((u) => u.id === adrItem.underlyingId) : null;
+    const adrPremium =
+      adrItem && nseItem
+        ? calcAdrPremiumMetrics({
+            adrPricesUsd: adrItem.rawNativePrices,
+            nsePricesInr: nseItem.rawNativePrices,
+            fxSeries: fxSlice,
+            shareRatio: adrItem.adrShareRatio,
+          })
+        : null;
+    const adrPairInfo = adrPremium
+      ? { ...adrPremium, adrDisplay: adrItem.displaySymbol, nseDisplay: nseItem.displaySymbol }
+      : null;
+
+    return { primary, range, fxSlice, seriesList, adrPairInfo, cat, needsFetch: true, orderedIds };
   }
 
   function renderCurrencyControls(fxSlice) {
@@ -407,6 +467,28 @@ export function createStockDetailController({
         <span class="fx-note-text tabular">${escapeHtml(pairNotes.join(' · '))}</span>
       `;
     }
+
+    if (viewState.returnBasis === 'fito') {
+      const rateButtons = [10, 15, 20, 25]
+        .map(
+          (r) => `
+          <button
+            class="mini-tab ${viewState.fitoRatePct === r ? 'is-active' : ''}"
+            data-fito-rate="${r}"
+            type="button"
+            aria-pressed="${viewState.fitoRatePct === r}"
+          >${r}%</button>
+        `
+        )
+        .join('');
+      dom.currencyNote.innerHTML += `
+        <div class="fito-rate-bar">
+          <span class="fito-rate-label">Assumed Foreign Tax (FITO):</span>
+          <div class="fito-rate-pills">${rateButtons}</div>
+          <span class="fx-note-text">Est. claimable FITO on realized distributions (personal / 15% Super accum.; non-refundable in 0% pension phase; excludes unrealized deferred Indian CGT in NAV).</span>
+        </div>
+      `;
+    }
   }
 
   function renderTimeframeAndScale() {
@@ -442,6 +524,7 @@ export function createStockDetailController({
     if (dom.basisSwitcher) {
       const bases = [
         { id: 'total', label: 'Total Return' },
+        { id: 'fito', label: 'Total + FITO' },
         { id: 'price', label: 'Price Only' },
       ];
       dom.basisSwitcher.innerHTML = bases
@@ -459,7 +542,7 @@ export function createStockDetailController({
     }
   }
 
-  function renderHero(primarySeries) {
+  function renderHero(primarySeries, adrPairInfo = null) {
     const activeFund = getActiveFund();
     const isRaw = viewState.currencyMode === 'RAW';
     const m = primarySeries.metrics;
@@ -510,11 +593,24 @@ export function createStockDetailController({
           </button>`
       : '';
 
+    const adrPremBadge = adrPairInfo
+      ? `<span class="adr-prem-pill ${
+          adrPairInfo.endPremiumPct > 4
+            ? 'is-high'
+            : adrPairInfo.endPremiumPct < -0.5
+              ? 'is-disc'
+              : 'is-fair'
+        }" title="Based on unadjusted closing prices vs implied parity (${adrPairInfo.shareRatio}× ${escapeHtml(adrPairInfo.nseDisplay)} / USD-INR)">
+          ${adrPairInfo.endPremiumPct >= 0 ? 'ADR Premium' : 'ADR Discount'}: <strong class="tabular">${escapeHtml(formatPctReturn(adrPairInfo.endPremiumPct, 2))}</strong>
+        </span>`
+      : '';
+
     dom.heroBadges.innerHTML = `
       <span class="sector-pill">${escapeHtml(primarySeries.sector)}</span>
       <span class="currency-tag">${escapeHtml(primarySeries.exchange)} · ${escapeHtml(primarySeries.nativeCurrency)}</span>
       ${primarySeries.expenseRatioPct != null ? `<span class="currency-tag">MER ${primarySeries.expenseRatioPct.toFixed(2)}%</span>` : ''}
       ${primarySeries.adrRatio ? `<span class="currency-tag">${escapeHtml(primarySeries.adrRatio)}</span>` : ''}
+      ${adrPremBadge}
       ${pairBadge}
       ${membershipBadges}
     `;
@@ -642,9 +738,13 @@ export function createStockDetailController({
     const pm = primary.metrics;
 
     // Card 1: Primary return
-    const card1Sub = primary.isConverted
+    const fitoCard1Extra =
+      viewState.returnBasis === 'fito' && primary.fitoMeta?.fitoBoostPct > 0.01
+        ? ` · incl. +${primary.fitoMeta.fitoBoostPct.toFixed(2)}% FITO (${formatAssetPrice(primary.fitoMeta.totalFitoPerUnit, primary.nativeCurrency)}/u)`
+        : '';
+    const card1Sub = (primary.isConverted
       ? `Native: ${formatPctReturn(pm.nativeReturnPct, 2)} · FX: ${formatPctReturn(pm.fxImpactPct, 2)}`
-      : `In native ${primary.nativeCurrency} (raw)`;
+      : `In native ${primary.nativeCurrency} (raw)`) + fitoCard1Extra;
 
     // Card 2: Spread vs first comparison
     let card2Title = 'Add a Benchmark';
@@ -670,7 +770,10 @@ export function createStockDetailController({
         if (isRaw && primary.nativeCurrency !== compare.nativeCurrency) {
           parts.push(`Switch to ${primary.nativeCurrency} for same-currency drag`);
         } else {
-          parts.push(`${viewState.returnBasis === 'total' ? 'Total Return' : 'Price Only'}`);
+          parts.push(getBasisLabel(viewState.returnBasis));
+          if (viewState.returnBasis === 'fito' && primary.fitoMeta?.fitoBoostPct > 0.01) {
+            parts.push(`+${primary.fitoMeta.fitoBoostPct.toFixed(1)}% FITO`);
+          }
         }
         card2Sub = parts.join(' · ');
       } else {
@@ -749,7 +852,7 @@ export function createStockDetailController({
     `;
   }
 
-  function renderFxStrip(range, fxSlice) {
+  function renderFxStrip(range, fxSlice, adrPairInfo = null) {
     const start = fxSlice[0];
     const end = fxSlice[fxSlice.length - 1];
     if (!start || !end) {
@@ -789,6 +892,33 @@ export function createStockDetailController({
           <span class="tabular ${toneClass(audInrChg)}">${escapeHtml(formatPctReturn(audInrChg, 2))}</span>
         </div>
       </div>
+      ${
+        adrPairInfo
+          ? `<div class="adr-premium-strip">
+              <div class="fx-strip-head">
+                <span class="fx-strip-title">Live ADR Parity &amp; Premium (${escapeHtml(adrPairInfo.adrDisplay)} vs ${escapeHtml(adrPairInfo.shareRatio)}× ${escapeHtml(adrPairInfo.nseDisplay)} / USD-INR)</span>
+                <span class="fx-strip-mode">Calculated from unadjusted closing prices</span>
+              </div>
+              <div class="fx-pairs">
+                <div class="fx-pair-item">
+                  <span class="fx-pair-name">${adrPairInfo.endPremiumPct >= 0 ? 'Current Premium' : 'Current Discount'}</span>
+                  <strong class="tabular ${adrPairInfo.endPremiumPct > 4 ? 'neg' : adrPairInfo.endPremiumPct < -0.5 ? 'pos' : ''}">${escapeHtml(formatPctReturn(adrPairInfo.endPremiumPct, 2))}</strong>
+                  <span class="fx-strip-mode tabular">$${adrPairInfo.endAdrUsd.toFixed(2)} vs $${adrPairInfo.endParityUsd.toFixed(2)} parity</span>
+                </div>
+                <div class="fx-pair-item">
+                  <span class="fx-pair-name">${escapeHtml(viewState.timeframe)} Shift</span>
+                  <strong class="tabular">${escapeHtml(formatPctReturn(adrPairInfo.startPremiumPct, 2))} → ${escapeHtml(formatPctReturn(adrPairInfo.endPremiumPct, 2))}</strong>
+                  <span class="tabular ${toneClass(adrPairInfo.compressionImpactPct)}">Impact: ${escapeHtml(formatPctReturn(adrPairInfo.compressionImpactPct, 2))}</span>
+                </div>
+                <div class="fx-pair-item">
+                  <span class="fx-pair-name">${escapeHtml(viewState.timeframe)} Range</span>
+                  <strong class="tabular">Avg ${escapeHtml(formatPctReturn(adrPairInfo.avgPremiumPct, 1))}</strong>
+                  <span class="fx-strip-mode tabular">L ${escapeHtml(formatPctReturn(adrPairInfo.minPremiumPct, 1))} · H ${escapeHtml(formatPctReturn(adrPairInfo.maxPremiumPct, 1))}</span>
+                </div>
+              </div>
+            </div>`
+          : ''
+      }
     `;
   }
 
@@ -836,6 +966,11 @@ export function createStockDetailController({
                     <strong>${escapeHtml(s.displaySymbol)}</strong>
                     ${s.isPrimary ? '<span class="primary-pill">Primary</span>' : ''}
                     <span class="cur-mini-badge">${escapeHtml(s.nativeCurrency)}</span>
+                    ${
+                      viewState.returnBasis === 'fito' && s.fitoMeta?.fitoBoostPct > 0.01
+                        ? `<span class="fito-pill" title="Est. ${escapeHtml(formatAssetPrice(s.fitoMeta.totalFitoPerUnit, s.nativeCurrency))}/unit across ${escapeHtml(s.fitoMeta.divCount)} distribution(s) at ${escapeHtml(s.fitoMeta.fitoTaxRatePct)}% foreign tax">+${escapeHtml(s.fitoMeta.fitoBoostPct.toFixed(1))}% FITO</span>`
+                        : ''
+                    }
                   </div>
                   <div class="picker-opt-name">${escapeHtml(s.name)}</div>
                 </div>
@@ -961,11 +1096,11 @@ export function createStockDetailController({
 
   function render() {
     if (!viewState.symbol) return;
-    const { primary, range, fxSlice, seriesList, cat, needsFetch, orderedIds } =
+    const { primary, range, fxSlice, seriesList, adrPairInfo, cat, needsFetch, orderedIds } =
       computeComparisonData();
 
     updateDataSourceBadge();
-    renderHero(seriesList[0]);
+    renderHero(seriesList[0], adrPairInfo);
     renderCurrencyControls(fxSlice);
     renderTimeframeAndScale();
     renderComparisonBar(seriesList, cat);
@@ -991,7 +1126,7 @@ export function createStockDetailController({
     });
 
     renderKpis(seriesList, fxSlice);
-    renderFxStrip(range, fxSlice);
+    renderFxStrip(range, fxSlice, adrPairInfo);
     renderComparisonTable(seriesList);
 
     if (needsFetch) {
@@ -1043,13 +1178,24 @@ export function createStockDetailController({
       }
     });
 
-    // Return basis switcher (Total Return adjclose / Price Only close)
+    // Return basis switcher (Total Return adjclose / Total + FITO / Price Only close)
     dom.basisSwitcher?.addEventListener('click', (ev) => {
       const btn = ev.target.closest('[data-basis]');
       if (!btn) return;
       const next = btn.getAttribute('data-basis');
       if (next && next !== viewState.returnBasis) {
         viewState.returnBasis = next;
+        render();
+      }
+    });
+
+    // FITO assumed foreign tax rate selector (10% / 15% / 20% / 25%)
+    dom.currencyNote?.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-fito-rate]');
+      if (!btn) return;
+      const nextRate = Number(btn.getAttribute('data-fito-rate'));
+      if (Number.isFinite(nextRate) && nextRate !== viewState.fitoRatePct) {
+        viewState.fitoRatePct = nextRate;
         render();
       }
     });

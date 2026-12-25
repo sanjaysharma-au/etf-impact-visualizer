@@ -419,3 +419,186 @@ export function alignMarketSeries({ rawSeriesById, fxInrSeries, fxAudSeries }) {
 
   return { dates, fxSeries, pricesById };
 }
+
+/**
+ * Deduplicates obvious Yahoo Finance duplicate dividend entries occurring
+ * within 2 calendar days with nearly identical amounts (< 8% difference).
+ */
+export function dedupeDividends(dividends) {
+  const cleaned = (Array.isArray(dividends) ? dividends : [])
+    .filter(
+      (d) =>
+        d &&
+        typeof d.date === 'string' &&
+        d.date.length >= 10 &&
+        Number.isFinite(Number(d.amount)) &&
+        Number(d.amount) > 0
+    )
+    .map((d) => ({ date: d.date.slice(0, 10), amount: Number(d.amount) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const out = [];
+  for (const d of cleaned) {
+    const prev = out[out.length - 1];
+    if (prev) {
+      const gapDays =
+        Math.abs(
+          new Date(`${d.date}T00:00:00Z`).getTime() - new Date(`${prev.date}T00:00:00Z`).getTime()
+        ) /
+        (86400 * 1000);
+      const relDiff = Math.abs(d.amount - prev.amount) / Math.max(prev.amount, 1e-6);
+      if (gapDays <= 2 && relDiff < 0.08) {
+        continue;
+      }
+    }
+    out.push(d);
+  }
+  return out;
+}
+
+/**
+ * Overlays claimable Foreign Income Tax Offset (FITO) gross-up credits onto
+ * a total-return (`adjclose`) price series for realized cash distributions.
+ *
+ * For each cash payout D after the start date at assumed effective foreign
+ * withholding rate r, the grossed-up FITO credit is D * r / (1 - r).
+ * The series is scaled backward so the latest price stays pinned to real NAV/price.
+ */
+export function applyFitoOverlay({ points, dividends, fitoTaxRate = 0.15 }) {
+  const safePoints = Array.isArray(points) ? points : [];
+  const rate = Math.min(0.45, Math.max(0, Number(fitoTaxRate) || 0));
+  if (!safePoints.length || rate <= 0) {
+    return {
+      prices: safePoints.map((p) => p.adj),
+      meta: {
+        divCount: 0,
+        totalCashDiv: 0,
+        totalFitoPerUnit: 0,
+        fitoTaxRatePct: 0,
+        fitoBoostPct: 0,
+      },
+    };
+  }
+
+  const startDate = safePoints[0].date;
+  const activeDivs = dedupeDividends(dividends).filter((d) => d.date > startDate);
+
+  let mult = 1;
+  let divIdx = 0;
+  let divCount = 0;
+  let totalCashDiv = 0;
+  let totalFitoPerUnit = 0;
+  const rawFito = new Array(safePoints.length);
+
+  for (let i = 0; i < safePoints.length; i += 1) {
+    const pt = safePoints[i];
+    while (divIdx < activeDivs.length && activeDivs[divIdx].date <= pt.date) {
+      const dAmt = activeDivs[divIdx].amount;
+      const fitoAmt = dAmt * (rate / (1 - rate));
+      mult *= 1 + fitoAmt / (pt.close + dAmt);
+      divCount += 1;
+      totalCashDiv += dAmt;
+      totalFitoPerUnit += fitoAmt;
+      divIdx += 1;
+    }
+    rawFito[i] = pt.adj * mult;
+  }
+
+  const endMult = mult || 1;
+  const prices = rawFito.map((v) => v / endMult);
+  const firstAdj = safePoints[0].adj;
+  const lastAdj = safePoints[safePoints.length - 1].adj;
+  const baseReturnPct = firstAdj > 0 ? (lastAdj / firstAdj - 1) * 100 : 0;
+  const fitoReturnPct = prices[0] > 0 ? (prices[prices.length - 1] / prices[0] - 1) * 100 : 0;
+
+  return {
+    prices,
+    meta: {
+      divCount,
+      totalCashDiv: Number(totalCashDiv.toFixed(4)),
+      totalFitoPerUnit: Number(totalFitoPerUnit.toFixed(4)),
+      fitoTaxRatePct: Number((rate * 100).toFixed(1)),
+      fitoBoostPct: Number((fitoReturnPct - baseReturnPct).toFixed(4)),
+    },
+  };
+}
+
+/**
+ * Computes ADR premium / discount (%) relative to implied NSE parity in USD:
+ *   impliedParityUsd = (shareRatio * nsePriceInr) / usdInr
+ *   premiumPct = (adrPriceUsd / impliedParityUsd - 1) * 100
+ */
+export function calcAdrPremiumMetrics({ adrPricesUsd, nsePricesInr, fxSeries, shareRatio }) {
+  const ratio = Number(shareRatio);
+  if (
+    !Array.isArray(adrPricesUsd) ||
+    !Array.isArray(nsePricesInr) ||
+    !Array.isArray(fxSeries) ||
+    !(ratio > 0) ||
+    adrPricesUsd.length === 0 ||
+    adrPricesUsd.length !== nsePricesInr.length ||
+    adrPricesUsd.length !== fxSeries.length
+  ) {
+    return null;
+  }
+
+  const premiumSeries = [];
+  let minPremiumPct = Infinity;
+  let maxPremiumPct = -Infinity;
+  let sumPremiumPct = 0;
+  let startParityUsd = 0;
+  let endParityUsd = 0;
+  let startAdrUsd = 0;
+  let endAdrUsd = 0;
+  let startPremiumPct = 0;
+  let endPremiumPct = 0;
+  let validCount = 0;
+
+  for (let i = 0; i < adrPricesUsd.length; i += 1) {
+    const adr = Number(adrPricesUsd[i]);
+    const nse = Number(nsePricesInr[i]);
+    const usdInr = Number(fxSeries[i]?.usdInr);
+    if (!(adr > 0) || !(nse > 0) || !(usdInr > 0)) {
+      premiumSeries.push(null);
+      continue;
+    }
+    const parityUsd = (ratio * nse) / usdInr;
+    const prem = (adr / parityUsd - 1) * 100;
+    premiumSeries.push(prem);
+    if (prem < minPremiumPct) minPremiumPct = prem;
+    if (prem > maxPremiumPct) maxPremiumPct = prem;
+    sumPremiumPct += prem;
+    if (validCount === 0) {
+      startParityUsd = parityUsd;
+      startAdrUsd = adr;
+      startPremiumPct = prem;
+    }
+    endParityUsd = parityUsd;
+    endAdrUsd = adr;
+    endPremiumPct = prem;
+    validCount += 1;
+  }
+
+  if (validCount === 0) return null;
+
+  const avgPremiumPct = sumPremiumPct / validCount;
+  const premiumChangePts = endPremiumPct - startPremiumPct;
+  const compressionImpactPct =
+    ((1 + endPremiumPct / 100) / (1 + startPremiumPct / 100) - 1) * 100;
+
+  return {
+    shareRatio: ratio,
+    startParityUsd,
+    endParityUsd,
+    startAdrUsd,
+    endAdrUsd,
+    startPremiumPct,
+    endPremiumPct,
+    premiumChangePts,
+    compressionImpactPct,
+    minPremiumPct,
+    maxPremiumPct,
+    avgPremiumPct,
+    premiumSeries,
+  };
+}

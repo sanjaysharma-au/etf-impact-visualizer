@@ -24,6 +24,7 @@ import {
 import { createStockDetailController } from './views/stockDetail.js';
 import { createMacroDashboardController } from './views/macroDashboard.js';
 import { createRetirementViewController } from './views/retirementView.js';
+import { createOverlapViewController } from './views/overlapView.js';
 
 function createInitialFundState(fund) {
   return {
@@ -97,9 +98,11 @@ const els = {
   allStocksCount: document.getElementById('allStocksCount'),
   modeSingleBtn: document.getElementById('modeSingleBtn'),
   modeScenarioBtn: document.getElementById('modeScenarioBtn'),
+  modeOverlapBtn: document.getElementById('modeOverlapBtn'),
   scenarioCountBadge: document.getElementById('scenarioCountBadge'),
   singleView: document.getElementById('singleView'),
   scenarioView: document.getElementById('scenarioView'),
+  overlapView: document.getElementById('overlapView'),
   stockDetailView: document.getElementById('stockDetailView'),
   macroDashboardView: document.getElementById('macroDashboardView'),
   retirementView: document.getElementById('retirementView'),
@@ -988,6 +991,13 @@ const retirementView = createRetirementViewController({
   onHoverTooltip: handleTooltip,
 });
 
+const overlapView = createOverlapViewController({
+  rootEl: els.overlapView,
+  getFundStates: () => state.fundStates,
+  onSelectStock: (sym) => navigateToStock(sym),
+  onHoverTooltip: handleTooltip,
+});
+
 function navigateToRetirement(country = state.retireCountry, { pushHash = true } = {}) {
   const valid = country === 'aus' ? 'aus' : 'india';
   handleTooltip(null, null);
@@ -1044,6 +1054,13 @@ function navigateHome({ pushHash = true } = {}) {
 
 function syncRouteFromHash() {
   const hash = window.location.hash || '';
+  if (/^#\/overlap(?:[/?#]|$)/i.test(hash)) {
+    handleTooltip(null, null);
+    state.route = 'home';
+    state.mode = 'overlap';
+    render();
+    return;
+  }
   const retireMatch = hash.match(/^#\/retirement(?:\/(india|aus))?(?:[/?#]|$)/i);
   if (retireMatch) {
     const c = (retireMatch[1] || state.retireCountry || 'india').toLowerCase();
@@ -1085,10 +1102,13 @@ function render() {
   const isRetireRoute = state.route === 'retirement';
   const isHomeRoute = !isStockRoute && !isMacroRoute && !isRetireRoute;
   const isSingle = state.mode === 'single';
+  const isScenario = state.mode === 'scenario';
+  const isOverlap = state.mode === 'overlap';
 
   els.modeBar.hidden = !isHomeRoute;
   els.singleView.hidden = !isHomeRoute || !isSingle;
-  els.scenarioView.hidden = !isHomeRoute || isSingle;
+  els.scenarioView.hidden = !isHomeRoute || !isScenario;
+  els.overlapView.hidden = !isHomeRoute || !isOverlap;
   els.stockDetailView.hidden = !isStockRoute;
   els.macroDashboardView.hidden = !isMacroRoute;
   els.retirementView.hidden = !isRetireRoute;
@@ -1103,8 +1123,10 @@ function render() {
 
   els.modeSingleBtn.classList.toggle('is-active', isSingle);
   els.modeSingleBtn.setAttribute('aria-selected', String(isSingle));
-  els.modeScenarioBtn.classList.toggle('is-active', !isSingle);
-  els.modeScenarioBtn.setAttribute('aria-selected', String(!isSingle));
+  els.modeScenarioBtn.classList.toggle('is-active', isScenario);
+  els.modeScenarioBtn.setAttribute('aria-selected', String(isScenario));
+  els.modeOverlapBtn.classList.toggle('is-active', isOverlap);
+  els.modeOverlapBtn.setAttribute('aria-selected', String(isOverlap));
 
   updateBadges();
   updateResetVisibility();
@@ -1118,6 +1140,10 @@ function render() {
     els.footerNote.textContent =
       'Live historical closing prices and FX rates (USD/INR, USD/AUD, AUD/INR) are fetched from Yahoo Finance via /api/history (15-minute server cache) with automatic modeled fallback when offline. Raw mode compares native currencies; USD, AUD, and INR modes convert every series date-by-date using historical FX rates.';
     stockDetail.render();
+  } else if (isOverlap) {
+    els.footerNote.textContent =
+      'Look-through holdings: NDIA.AX/INDY/NIFTYBEES use live NIFTY 50 weights; INCO uses live 29-stock holdings; IIND.AX uses Betashares’ official Dec 24, 2026 CSV (30 equities, cash excluded). TATAMOTORS and TMPV are merged automatically via ticker alias.';
+    overlapView.render();
   } else {
     els.footerNote.textContent = fund.footerNote;
     if (isSingle) {
@@ -1223,6 +1249,15 @@ function bindEvents() {
     // Seed with a helpful example if completely empty on first visit
     if (Object.keys(fs.scenarioMoves).length === 0) {
       fs.scenarioMoves = { [fs.selectedSymbol]: fs.changePct };
+    }
+    render();
+  });
+
+  els.modeOverlapBtn.addEventListener('click', () => {
+    state.mode = 'overlap';
+    handleTooltip(null, null);
+    if (window.location.hash !== '#/overlap') {
+      window.location.hash = '#/overlap';
     }
     render();
   });

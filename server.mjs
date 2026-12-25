@@ -2,8 +2,20 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FX_YAHOO_SYMBOLS, MSCI_INDEX_MAP, getYahooSymbol } from './src/data/marketHistory.js';
-import { alignMarketSeries, snapToMonthStart, snapToTradingWeekMonday } from './src/engine/performance.js';
+import {
+  ADR_PAIR_IDS,
+  FITO_ELIGIBLE_IDS,
+  FX_YAHOO_SYMBOLS,
+  MSCI_INDEX_MAP,
+  getYahooSymbol,
+} from './src/data/marketHistory.js';
+import { normalizeYahooHoldingSymbol } from './src/data/etfHoldings.js';
+import {
+  alignMarketSeries,
+  applyFitoOverlay,
+  snapToMonthStart,
+  snapToTradingWeekMonday,
+} from './src/engine/performance.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -101,14 +113,31 @@ async function fetchMsciSeries(msciCfg, rangeKey, { isWeekly, isMonthly }) {
   return data;
 }
 
-async function fetchYahooSeries(yahooSymbol, { yRange, yInterval, isWeekly, isMonthly }, { useAdjClose = false } = {}) {
-  const key = `${yahooSymbol}|${yRange}|${yInterval}|${useAdjClose ? 'adj' : 'raw'}`;
-  const cached = yahooCache.get(key);
-  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
-    return cached.data;
+const fitoCache = new Map(); // key -> { ts, data, fitoMeta }
+
+async function fetchYahooSeries(
+  yahooSymbol,
+  { yRange, yInterval, isWeekly, isMonthly },
+  { useAdjClose = false, fitoTaxRate = 0 } = {}
+) {
+  const isFito = fitoTaxRate > 0;
+  const key = `${yahooSymbol}|${yRange}|${yInterval}|${
+    isFito ? `fito${Math.round(fitoTaxRate * 100)}` : useAdjClose ? 'adj' : 'raw'
+  }`;
+  if (isFito) {
+    const cached = fitoCache.get(key);
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+      return { data: cached.data, rawData: cached.rawData, fitoMeta: cached.fitoMeta };
+    }
+  } else {
+    const cached = yahooCache.get(key);
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+      return { data: cached.data, rawData: cached.rawData || cached.data, fitoMeta: null };
+    }
   }
 
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${yRange}&interval=${yInterval}`;
+  const eventsParam = isFito ? '&events=div' : '';
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${yRange}&interval=${yInterval}${eventsParam}`;
   const resp = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0' },
     signal: AbortSignal.timeout(8000),
@@ -125,34 +154,62 @@ async function fetchYahooSeries(yahooSymbol, { yRange, yInterval, isWeekly, isMo
   const gmtoffset = Number(result.meta?.gmtoffset) || 0;
   const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
   const closes = result.indicators?.quote?.[0]?.close || [];
-  const adjCloses = useAdjClose ? result.indicators?.adjclose?.[0]?.adjclose || [] : [];
+  const adjCloses = useAdjClose || isFito ? result.indicators?.adjclose?.[0]?.adjclose || [] : [];
 
   // Deduplicate identical calendar dates keeping the latest positive close
   const byDate = new Map();
   for (let i = 0; i < timestamps.length; i += 1) {
     const rawAdj = Number(adjCloses[i]);
     const rawClose = Number(closes[i]);
-    const close = useAdjClose && Number.isFinite(rawAdj) && rawAdj > 0 ? rawAdj : rawClose;
-    if (!Number.isFinite(close) || close <= 0) continue;
+    const validClose = Number.isFinite(rawClose) && rawClose > 0 ? rawClose : rawAdj;
+    if (!Number.isFinite(validClose) || validClose <= 0) continue;
+    const validAdj =
+      (useAdjClose || isFito) && Number.isFinite(rawAdj) && rawAdj > 0 ? rawAdj : validClose;
     let date = new Date((timestamps[i] + gmtoffset) * 1000).toISOString().slice(0, 10);
     if (isWeekly) {
       date = snapToTradingWeekMonday(date);
     } else if (isMonthly) {
       date = snapToMonthStart(date);
     }
-    byDate.set(date, close);
+    byDate.set(date, { close: validClose, adj: validAdj });
   }
 
-  const data = Array.from(byDate.entries())
+  const points = Array.from(byDate.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([date, price]) => ({ date, price }));
+    .map(([date, vals]) => ({ date, close: vals.close, adj: vals.adj }));
 
-  if (!data.length) {
+  if (!points.length) {
     throw new Error(`No valid close prices for ${yahooSymbol}`);
   }
 
-  yahooCache.set(key, { ts: Date.now(), data });
-  return data;
+  if (isFito) {
+    const rawDivs = Object.values(result.events?.dividends || {});
+    const dividends = rawDivs
+      .map((d) => {
+        const amt = Number(d?.amount);
+        const ts = Number(d?.date);
+        if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(ts)) return null;
+        let date = new Date((ts + gmtoffset) * 1000).toISOString().slice(0, 10);
+        if (isWeekly) {
+          date = snapToTradingWeekMonday(date);
+        } else if (isMonthly) {
+          date = snapToMonthStart(date);
+        }
+        return { date, amount: amt };
+      })
+      .filter(Boolean);
+
+    const overlay = applyFitoOverlay({ points, dividends, fitoTaxRate });
+    const data = points.map((p, i) => ({ date: p.date, price: overlay.prices[i] }));
+    const rawData = points.map((p) => ({ date: p.date, price: p.close }));
+    fitoCache.set(key, { ts: Date.now(), data, rawData, fitoMeta: overlay.meta });
+    return { data, rawData, fitoMeta: overlay.meta };
+  }
+
+  const data = points.map((p) => ({ date: p.date, price: useAdjClose ? p.adj : p.close }));
+  const rawData = points.map((p) => ({ date: p.date, price: p.close }));
+  yahooCache.set(key, { ts: Date.now(), data, rawData });
+  return { data, rawData, fitoMeta: null };
 }
 
 function sendJson(res, status, payload) {
@@ -182,16 +239,26 @@ async function handleHistoryApi(reqUrl, res) {
   const rangeKey = (reqUrl.searchParams.get('range') || '1Y').toUpperCase();
   const cfg = RANGE_MAP[rangeKey] || RANGE_MAP['1Y'];
   const normalizedRange = RANGE_MAP[rangeKey] ? rangeKey : '1Y';
-  const basis =
-    (reqUrl.searchParams.get('basis') || 'total').toLowerCase() === 'price' ? 'price' : 'total';
-  const useAdjClose = basis === 'total';
+  const rawBasis = (reqUrl.searchParams.get('basis') || 'total').toLowerCase();
+  const basis = rawBasis === 'price' ? 'price' : rawBasis === 'fito' ? 'fito' : 'total';
+  const rawFitoRate = Number(reqUrl.searchParams.get('fitoRate') ?? 15);
+  const fitoRatePct =
+    basis === 'fito'
+      ? Math.min(45, Math.max(0, Number.isFinite(rawFitoRate) ? rawFitoRate : 15))
+      : 0;
+  const useAdjClose = basis !== 'price';
   const usedMsci = requested.some((id) => Boolean(MSCI_INDEX_MAP[id]));
 
-  const assetPromises = requested.map((id) =>
-    MSCI_INDEX_MAP[id]
-      ? fetchMsciSeries(MSCI_INDEX_MAP[id], normalizedRange, cfg)
-      : fetchYahooSeries(getYahooSymbol(id), cfg, { useAdjClose })
-  );
+  const assetPromises = requested.map((id) => {
+    if (MSCI_INDEX_MAP[id]) {
+      return fetchMsciSeries(MSCI_INDEX_MAP[id], normalizedRange, cfg).then((data) => ({
+        data,
+        fitoMeta: null,
+      }));
+    }
+    const fitoTaxRate = basis === 'fito' && FITO_ELIGIBLE_IDS.has(id) ? fitoRatePct / 100 : 0;
+    return fetchYahooSeries(getYahooSymbol(id), cfg, { useAdjClose, fitoTaxRate });
+  });
   const [fxInrResult, fxAudResult, ...assetResults] = await Promise.allSettled([
     fetchYahooSeries(FX_YAHOO_SYMBOLS.usdInr, cfg, { useAdjClose: false }),
     fetchYahooSeries(FX_YAHOO_SYMBOLS.usdAud, cfg, { useAdjClose: false }),
@@ -207,12 +274,20 @@ async function handleHistoryApi(reqUrl, res) {
   }
 
   const rawSeriesById = {};
+  const rawCloseInputById = {};
+  const fitoMeta = {};
   const missing = [];
   for (let i = 0; i < requested.length; i += 1) {
     const id = requested[i];
     const r = assetResults[i];
-    if (r.status === 'fulfilled' && r.value.length > 0) {
-      rawSeriesById[id] = r.value;
+    if (r.status === 'fulfilled' && r.value.data?.length > 0) {
+      rawSeriesById[id] = r.value.data;
+      if (ADR_PAIR_IDS.has(id) && r.value.rawData?.length > 0) {
+        rawCloseInputById[id] = r.value.rawData;
+      }
+      if (r.value.fitoMeta) {
+        fitoMeta[id] = r.value.fitoMeta;
+      }
     } else {
       missing.push(id);
     }
@@ -229,8 +304,8 @@ async function handleHistoryApi(reqUrl, res) {
 
   const aligned = alignMarketSeries({
     rawSeriesById,
-    fxInrSeries: fxInrResult.value,
-    fxAudSeries: fxAudResult.value,
+    fxInrSeries: fxInrResult.value.data,
+    fxAudSeries: fxAudResult.value.data,
   });
 
   if (!aligned.dates.length) {
@@ -242,15 +317,32 @@ async function handleHistoryApi(reqUrl, res) {
     return;
   }
 
+  const rawCloseSeries = {};
+  for (const [id, obs] of Object.entries(rawCloseInputById)) {
+    const sorted = [...obs].sort((a, b) => a.date.localeCompare(b.date));
+    let idx = 0;
+    let lastPrice = sorted[0].price;
+    rawCloseSeries[id] = aligned.dates.map((targetDate) => {
+      while (idx < sorted.length && sorted[idx].date <= targetDate) {
+        lastPrice = sorted[idx].price;
+        idx += 1;
+      }
+      return lastPrice;
+    });
+  }
+
   sendJson(res, 200, {
     ok: true,
     source: usedMsci ? 'yahoo+msci' : 'yahoo',
     basis,
+    fitoRatePct,
+    fitoMeta,
     range: normalizedRange,
     interval: cfg.yInterval,
     dates: aligned.dates,
     fxSeries: aligned.fxSeries,
     series: aligned.pricesById,
+    rawSeries: rawCloseSeries,
     missing,
   });
 }
@@ -298,8 +390,8 @@ async function handleMacroApi(countryKey, res) {
   for (let i = 0; i < entries.length; i += 1) {
     const [tickerKey] = entries[i];
     const r = results[i];
-    if (r.status === 'fulfilled' && r.value.length > 0) {
-      const series = r.value;
+    if (r.status === 'fulfilled' && r.value.data?.length > 0) {
+      const series = r.value.data;
       const last = series[series.length - 1];
       const prev = series.length >= 2 ? series[series.length - 2] : last;
       const first = series[0];
@@ -328,6 +420,208 @@ async function handleMacroApi(countryKey, res) {
   });
 }
 
+const INSTRUMENT_CACHE_TTL_MS = 30 * 60 * 1000;
+const instrumentCache = new Map(); // sym -> { ts, instrument }
+let yahooCrumbState = { ts: 0, cookie: '', crumb: '' };
+
+async function fetchYahooCrumb(forceRefresh = false) {
+  if (
+    !forceRefresh &&
+    yahooCrumbState.crumb &&
+    Date.now() - yahooCrumbState.ts < INSTRUMENT_CACHE_TTL_MS
+  ) {
+    return yahooCrumbState;
+  }
+
+  const r1 = await fetch('https://fc.yahoo.com', {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(8000),
+  });
+  const setCookies = r1.headers.getSetCookie
+    ? r1.headers.getSetCookie()
+    : [r1.headers.get('set-cookie')].filter(Boolean);
+  const cookie = setCookies.map((c) => c.split(';')[0]).join('; ');
+
+  const r2 = await fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', {
+    headers: { 'User-Agent': 'Mozilla/5.0', Cookie: cookie },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r2.ok) {
+    throw new Error(`Yahoo crumb HTTP ${r2.status}`);
+  }
+  const crumb = (await r2.text()).trim();
+  if (!crumb) {
+    throw new Error('Empty Yahoo crumb');
+  }
+  yahooCrumbState = { ts: Date.now(), cookie, crumb };
+  return yahooCrumbState;
+}
+
+async function fetchYahooQuoteSummary(symbol) {
+  const attempt = async (forceRefresh) => {
+    const { cookie, crumb } = await fetchYahooCrumb(forceRefresh);
+    const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=topHoldings,fundProfile,price,assetProfile&crumb=${encodeURIComponent(crumb)}`;
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Cookie: cookie },
+      signal: AbortSignal.timeout(8000),
+    });
+    return resp;
+  };
+
+  let resp = await attempt(false);
+  if (resp.status === 401 || resp.status === 403) {
+    resp = await attempt(true);
+  }
+  if (!resp.ok) {
+    return null;
+  }
+  const json = await resp.json();
+  return json?.quoteSummary?.result?.[0] || null;
+}
+
+async function handleInstrumentApi(reqUrl, res) {
+  const sym = String(reqUrl.searchParams.get('symbol') || '').trim().toUpperCase();
+  if (!sym || !/^[A-Z0-9.\-&^]{1,20}$/.test(sym)) {
+    sendJson(res, 400, { ok: false, error: 'Invalid symbol query parameter.' });
+    return;
+  }
+
+  const cached = instrumentCache.get(sym);
+  if (cached && Date.now() - cached.ts < INSTRUMENT_CACHE_TTL_MS) {
+    sendJson(res, 200, { ok: true, instrument: cached.instrument, cached: true });
+    return;
+  }
+
+  try {
+    let resolvedSym = sym;
+    let summary = await fetchYahooQuoteSummary(sym);
+    if (!summary?.price && !sym.includes('.')) {
+      const nseSym = `${sym}.NS`;
+      const nseSummary = await fetchYahooQuoteSummary(nseSym);
+      if (nseSummary?.price) {
+        resolvedSym = nseSym;
+        summary = nseSummary;
+      }
+    }
+
+    if (!summary?.price) {
+      sendJson(res, 404, { ok: false, error: `No Yahoo Finance quote found for ${sym}.` });
+      return;
+    }
+
+    const price = summary.price;
+    const quoteType = String(price.quoteType || '').toUpperCase();
+    const name = price.longName || price.shortName || resolvedSym;
+    const currency = price.currency || 'USD';
+    const exchange = price.exchangeName || 'Market';
+    const marketPrice = Number(price.regularMarketPrice?.raw);
+    const unitPrice = Number.isFinite(marketPrice) && marketPrice > 0 ? marketPrice : 1;
+
+    let instrument;
+    if (quoteType === 'ETF' || quoteType === 'MUTUALFUND') {
+      const rawMer = Number(summary.fundProfile?.feesExpensesInvestment?.annualReportExpenseRatio?.raw);
+      const merPct = Number.isFinite(rawMer) && rawMer >= 0 ? Number((rawMer * 100).toFixed(2)) : 0;
+      const rawHoldings = Array.isArray(summary.topHoldings?.holdings)
+        ? summary.topHoldings.holdings
+        : [];
+      const merged = new Map();
+      for (const h of rawHoldings) {
+        const rawSym = String(h?.symbol || '').trim().toUpperCase();
+        const holdingName = String(h?.holdingName || '').trim();
+        const pct = Number(h?.holdingPercent?.raw) * 100;
+        if (
+          !rawSym ||
+          rawSym === 'XTSLA' ||
+          !Number.isFinite(pct) ||
+          pct <= 0 ||
+          /\bcash\b|treasury|money market|liquidity|margin/i.test(holdingName)
+        ) {
+          continue;
+        }
+        const normSym = normalizeYahooHoldingSymbol(rawSym);
+        if (!normSym) continue;
+        const prev = merged.get(normSym);
+        if (prev) {
+          prev.weight = Number((prev.weight + pct).toFixed(2));
+        } else {
+          merged.set(normSym, {
+            symbol: normSym,
+            name: holdingName || normSym,
+            sector: 'ETF Holding',
+            weight: Number(pct.toFixed(2)),
+            price: 1,
+          });
+        }
+      }
+
+      const holdings = Array.from(merged.values()).sort((a, b) => b.weight - a.weight);
+      const equityCount = holdings.length;
+      const totalW = holdings.reduce((s, h) => s + h.weight, 0);
+      let snapshotNote = 'ETF · holdings unavailable on Yahoo';
+
+      if (equityCount > 0 && totalW < 99.9) {
+        const cleanResidualId = sym.replace(/[^A-Z0-9]/g, '_');
+        holdings.push({
+          symbol: `OTHER_${cleanResidualId}`,
+          name: `Other ${sym} holdings`,
+          sector: 'Broad Market (Other)',
+          weight: Number((100 - totalW).toFixed(2)),
+          price: 1,
+        });
+        snapshotNote = `Live Yahoo look-through (top ${equityCount} + residual)`;
+      } else if (equityCount > 0) {
+        snapshotNote = `Live Yahoo look-through (top ${equityCount})`;
+      } else {
+        holdings.push({
+          symbol: sym,
+          name,
+          sector: 'ETF (Holdings Unavailable)',
+          weight: 100,
+          price: unitPrice,
+        });
+      }
+
+      instrument = {
+        id: sym,
+        ticker: resolvedSym,
+        name,
+        exchange,
+        currency,
+        merPct,
+        kind: 'etf',
+        snapshotNote,
+        holdings,
+      };
+    } else {
+      const normSym = normalizeYahooHoldingSymbol(resolvedSym);
+      instrument = {
+        id: sym,
+        ticker: resolvedSym,
+        name,
+        exchange,
+        currency,
+        merPct: 0,
+        kind: 'stock',
+        snapshotNote: `Live Yahoo stock · ${exchange}`,
+        holdings: [
+          {
+            symbol: normSym,
+            name,
+            sector: summary.assetProfile?.sector || 'Equities',
+            weight: 100,
+            price: unitPrice,
+          },
+        ],
+      };
+    }
+
+    instrumentCache.set(sym, { ts: Date.now(), instrument });
+    sendJson(res, 200, { ok: true, instrument });
+  } catch (err) {
+    sendJson(res, 502, { ok: false, error: err?.message || 'Yahoo Finance lookup failed.' });
+  }
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -347,6 +641,11 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/history') {
       await handleHistoryApi(reqUrl, res);
+      return;
+    }
+
+    if (pathname === '/api/instrument') {
+      await handleInstrumentApi(reqUrl, res);
       return;
     }
 

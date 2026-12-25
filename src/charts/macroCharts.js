@@ -47,6 +47,7 @@ export function renderBandLineChart(container, opts) {
     bandHigh,
     unit = '×',
     color = '#2563eb',
+    levelLabel = 'Index',
     onHoverTooltip,
   } = opts;
 
@@ -145,13 +146,22 @@ export function renderBandLineChart(container, opts) {
           : '';
       const niftyRow =
         pt.nifty !== undefined
-          ? `<div class="tt-row"><span>NIFTY 50</span><strong>${pt.nifty.toLocaleString('en-IN')}</strong></div>`
+          ? `<div class="tt-row"><span>${escapeHtml(levelLabel)}</span><strong>${pt.nifty.toLocaleString('en-IN')}</strong></div>`
+          : '';
+      const avgDiffRow =
+        Number.isFinite(avgValue) && avgValue > 0
+          ? (() => {
+              const diffPct = ((Number(pt[valueKey]) / avgValue) - 1) * 100;
+              const cls = diffPct > 0.05 ? 'neg' : diffPct < -0.05 ? 'pos' : '';
+              const sign = diffPct > 0 ? '+' : '';
+              return `<div class="tt-row"><span>vs 5Y Avg</span><strong class="${cls}">${sign}${diffPct.toFixed(1)}%</strong></div>`;
+            })()
           : '';
       onHoverTooltip(
         ev,
         `<div class="tt-title">${escapeHtml(pt[labelKey])}</div>
          <div class="tt-row"><span>P/E Ratio</span><strong>${Number(pt[valueKey]).toFixed(2)}${escapeHtml(unit)}</strong></div>
-         ${extra}${niftyRow}`
+         ${avgDiffRow}${extra}${niftyRow}`
       );
     });
     dot.addEventListener('pointerleave', () => onHoverTooltip?.(null, null));

@@ -8,6 +8,7 @@
 
 import { DEFAULT_INDEX_LEVEL as NIFTY_LEVEL, DEFAULT_STOCKS as NIFTY_STOCKS } from './nifty50.js';
 import { DEFAULT_INDEX_LEVEL as INCO_LEVEL, DEFAULT_STOCKS as INCO_STOCKS } from './inco.js';
+import { IIND_STOCKS, INDA_STOCKS, SMIN_STOCKS } from './etfHoldings.js';
 
 const END_DATE_ISO = '2026-12-17';
 const WEEKS_COUNT = 261; // 262 weekly points (~5 years: Dec 16, 2021 .. Dec 17, 2026)
@@ -110,6 +111,23 @@ export const LATEST_FX = FX_SERIES[FX_SERIES.length - 1];
  * Benchmarks & Global Reference Stocks.
  * Semi-annual anchors: Dec21, Jun22, Dec22, Jun23, Dec23, Jun24, Dec24, Jun25, Dec25, Jun26, Dec26
  */
+export const FITO_ELIGIBLE_IDS = new Set([
+  'NDIA',
+  'IIND',
+  'INDY',
+  'SMIN',
+  'INCO',
+  'INDA',
+  'EPI',
+  'SPY',
+  'QQQ',
+  'NDQ',
+  'HDB',
+  'IBN',
+  'RDY',
+  'INFY_ADR',
+]);
+
 const BENCHMARK_DEFS = [
   {
     id: 'SP500',
@@ -435,6 +453,7 @@ const ADR_DEFS = [
     sector: 'Financial Services',
     nativeCurrency: 'USD',
     underlyingId: 'HDFCBANK',
+    adrShareRatio: 3,
     adrRatio: '1 ADR = 3 NSE shares',
     anchors: [31.63, 28.91, 33.42, 34.85, 33.56, 32.17, 32.3, 38.51, 36.48, 25.77, 28.23],
     weeklyVol: 0.019,
@@ -449,6 +468,7 @@ const ADR_DEFS = [
     sector: 'Financial Services',
     nativeCurrency: 'USD',
     underlyingId: 'ICICIBANK',
+    adrShareRatio: 2,
     adrRatio: '1 ADR = 2 NSE shares',
     anchors: [19.33, 18.37, 21.56, 23.08, 23.84, 28.81, 30.46, 33.87, 29.99, 29.49, 36.82],
     weeklyVol: 0.02,
@@ -463,6 +483,7 @@ const ADR_DEFS = [
     sector: 'Healthcare',
     nativeCurrency: 'USD',
     underlyingId: 'DRREDDY',
+    adrShareRatio: 1,
     adrRatio: '1 ADR = 1 NSE share',
     anchors: [12.56, 11.18, 10.52, 12.62, 13.92, 15.24, 15.86, 15.07, 13.86, 14.38, 14.74],
     weeklyVol: 0.02,
@@ -477,11 +498,14 @@ const ADR_DEFS = [
     sector: 'Information Technology',
     nativeCurrency: 'USD',
     underlyingId: 'INFY',
+    adrShareRatio: 1,
     adrRatio: '1 ADR = 1 NSE share',
     anchors: [24.73, 18.67, 17.92, 16.07, 18.38, 18.62, 22.48, 18.52, 18.15, 11.16, 11.97],
     weeklyVol: 0.023,
   },
 ];
+
+export const ADR_PAIR_IDS = new Set(ADR_DEFS.flatMap((def) => [def.id, def.underlyingId]));
 
 const UNDERLYING_TO_ADR = new Map(ADR_DEFS.map((def) => [def.underlyingId, def]));
 const INDEX_TO_ETFS = new Map();
@@ -617,6 +641,32 @@ export function buildAssetCatalog(fundStates) {
     memberships.get(s.symbol).push({ fundId: 'inco', ticker: 'INCO', weight: s.weight });
   }
 
+  for (const s of IIND_STOCKS) {
+    if (!stockMeta.has(s.symbol)) {
+      stockMeta.set(s.symbol, { ...s });
+      memberships.set(s.symbol, []);
+    }
+    memberships.get(s.symbol).push({ fundId: 'iind', ticker: 'IIND.AX', weight: s.weight });
+  }
+
+  for (const s of SMIN_STOCKS) {
+    if (!s.symbol || s.symbol.startsWith('OTHER_')) continue;
+    if (!stockMeta.has(s.symbol)) {
+      stockMeta.set(s.symbol, { ...s });
+      memberships.set(s.symbol, []);
+    }
+    memberships.get(s.symbol).push({ fundId: 'smin', ticker: 'SMIN', weight: s.weight });
+  }
+
+  for (const s of INDA_STOCKS) {
+    if (!s.symbol || s.symbol.startsWith('OTHER_')) continue;
+    if (!stockMeta.has(s.symbol)) {
+      stockMeta.set(s.symbol, { ...s });
+      memberships.set(s.symbol, []);
+    }
+    memberships.get(s.symbol).push({ fundId: 'inda', ticker: 'INDA', weight: s.weight });
+  }
+
   for (const [symbol, s] of stockMeta.entries()) {
     const rel = getNormalizedStockCurve(symbol, s.sector);
     const livePrice = Number(s.price) > 0 ? Number(s.price) : 100;
@@ -632,6 +682,7 @@ export function buildAssetCatalog(fundStates) {
       nativeCurrency: 'INR',
       isIndex: false,
       adrId: pairedAdr?.id || null,
+      adrShareRatio: pairedAdr?.adrShareRatio || null,
       adrRatio: pairedAdr?.adrRatio || null,
       memberships: memberships.get(symbol) || [],
       latestPrice: livePrice,
@@ -658,6 +709,7 @@ export function buildAssetCatalog(fundStates) {
       sector: def.sector,
       nativeCurrency: def.nativeCurrency,
       isIndex: def.category === 'index',
+      fitoEligible: FITO_ELIGIBLE_IDS.has(def.id),
       trackedIndexId: def.trackedIndexId || null,
       expenseRatioPct: def.expenseRatioPct ?? null,
       trackedByEtfIds: INDEX_TO_ETFS.get(def.id) || [],
@@ -699,7 +751,9 @@ export function buildAssetCatalog(fundStates) {
       sector: def.sector,
       nativeCurrency: def.nativeCurrency,
       isIndex: false,
+      fitoEligible: FITO_ELIGIBLE_IDS.has(def.id),
       underlyingId: def.underlyingId,
+      adrShareRatio: def.adrShareRatio,
       adrRatio: def.adrRatio,
       memberships: [],
       latestPrice: series[series.length - 1],

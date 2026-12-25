@@ -8,6 +8,7 @@ import {
   EXPORTS_DATA,
   GST_DATA,
   HIGH_FREQUENCY_INDICATORS,
+  INDIA_PEER_PE_CHARTS,
   MARKET_PULSE_FALLBACK,
   NIFTY_VALUATION,
   calcImpliedNiftyValuation,
@@ -56,6 +57,9 @@ const INDIA_MACRO_CONFIG = {
     epsChartTitle: 'NIFTY 50 Earnings (TTM EPS, ₹)',
     epsChartSub: 'Semi-annual / annual trailing EPS trajectory · hover for YoY %',
     data: NIFTY_VALUATION,
+    peerPeTitle: 'India ETFs & Broad Market — P/E Ratio History (5Y)',
+    peerPeSub: 'Trailing P/E vs 5-year historical average & fair-value band for INCO, SMIN, Midcap 150 & Smallcap 250',
+    peerPeCharts: INDIA_PEER_PE_CHARTS,
   },
   fiscalSection: {
     title: 'GST & Direct Tax Collections',
@@ -218,6 +222,10 @@ export function createMacroDashboardController({
     epsChartTitle: rootEl.querySelector('#macroEpsChartTitle'),
     epsChartSub: rootEl.querySelector('#macroEpsChartSub'),
     epsChart: rootEl.querySelector('#niftyEpsChart'),
+    peerPeWrap: rootEl.querySelector('#macroPeerPeWrap'),
+    peerPeTitle: rootEl.querySelector('#macroPeerPeTitle'),
+    peerPeSub: rootEl.querySelector('#macroPeerPeSub'),
+    peerPeGrid: rootEl.querySelector('#macroPeerPeGrid'),
 
     fiscalTitle: rootEl.querySelector('#macroFiscalTitle'),
     fiscalSub: rootEl.querySelector('#macroFiscalSub'),
@@ -422,6 +430,7 @@ export function createMacroDashboardController({
       bandHigh: val.peBandHigh,
       unit: '×',
       color: '#2563eb',
+      levelLabel: cfg.benchmarkLabel,
       onHoverTooltip,
     });
 
@@ -435,6 +444,63 @@ export function createMacroDashboardController({
       highlightColor: '#059669',
       onHoverTooltip,
     });
+
+    const peerCharts = Array.isArray(vSec.peerPeCharts) ? vSec.peerPeCharts : [];
+    if (dom.peerPeWrap && dom.peerPeGrid) {
+      dom.peerPeWrap.hidden = peerCharts.length === 0;
+      if (dom.peerPeTitle) dom.peerPeTitle.textContent = vSec.peerPeTitle || 'Indices & ETFs — P/E Ratio History (5Y)';
+      if (dom.peerPeSub) dom.peerPeSub.textContent = vSec.peerPeSub || '';
+
+      dom.peerPeGrid.innerHTML = peerCharts
+        .map((chart) => {
+          const zLabel =
+            chart.pe < chart.peBandLow
+              ? 'Value Zone'
+              : chart.pe > chart.peBandHigh
+                ? 'Elevated'
+                : 'Fair Value';
+          const zClass =
+            zLabel === 'Value Zone'
+              ? 'is-value'
+              : zLabel === 'Elevated'
+                ? 'is-elevated'
+                : 'is-fair';
+          const diffPct = ((chart.pe / chart.pe5yAvg) - 1) * 100;
+          const diffStr = `${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}% vs 5Y avg`;
+          return `
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>${escapeHtml(chart.title)}</h2>
+                  <p class="panel-sub">${escapeHtml(chart.subtitle)}</p>
+                </div>
+                <div class="peer-pe-meta">
+                  <span class="peer-pe-val tabular">${chart.pe.toFixed(1)}×</span>
+                  <span class="zone-pill ${zClass}">${escapeHtml(zLabel)}</span>
+                  <span class="peer-pe-diff tabular">${escapeHtml(diffStr)}</span>
+                </div>
+              </div>
+              <div class="chart-container" data-peer-pe="${escapeHtml(chart.id)}"></div>
+            </article>
+          `;
+        })
+        .join('');
+
+      for (const chart of peerCharts) {
+        const box = dom.peerPeGrid.querySelector(`[data-peer-pe="${chart.id}"]`);
+        if (!box) continue;
+        renderBandLineChart(box, {
+          points: chart.peHistory,
+          valueKey: 'pe',
+          avgValue: chart.pe5yAvg,
+          bandLow: chart.peBandLow,
+          bandHigh: chart.peBandHigh,
+          unit: '×',
+          color: chart.color,
+          onHoverTooltip,
+        });
+      }
+    }
   }
 
   function renderFiscalSection() {

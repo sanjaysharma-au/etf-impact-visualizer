@@ -5,6 +5,7 @@ import {
   EXPORTS_DATA,
   GST_DATA,
   HIGH_FREQUENCY_INDICATORS,
+  INDIA_PEER_PE_CHARTS,
   NIFTY_VALUATION,
   calcImpliedNiftyValuation,
 } from '../src/data/indiaIndicators.js';
@@ -88,6 +89,20 @@ describe('NIFTY 50 valuation & implied P/E calculator', () => {
 
     const rich = calcImpliedNiftyValuation(eps * 26);
     assert.equal(rich.zoneLabel, 'Elevated');
+  });
+
+  it('includes valid 5Y P/E history for INCO, SMIN, Midcap 150, and Smallcap 250', () => {
+    assert.equal(INDIA_PEER_PE_CHARTS.length, 4);
+    const ids = new Set(INDIA_PEER_PE_CHARTS.map((c) => c.id));
+    for (const id of ['inco', 'smin', 'midcap150', 'smallcap250']) {
+      assert.ok(ids.has(id), `Missing India peer P/E chart ${id}`);
+    }
+    for (const c of INDIA_PEER_PE_CHARTS) {
+      assert.equal(c.peHistory.length, 24);
+      assert.ok(c.peHistory.every((pt) => Number.isFinite(pt.pe) && pt.pe > 0));
+      assert.equal(c.peHistory.at(-1).pe, c.pe);
+      assert.ok(c.pe5yAvg > 0 && c.peBandLow < c.peBandHigh);
+    }
   });
 });
 

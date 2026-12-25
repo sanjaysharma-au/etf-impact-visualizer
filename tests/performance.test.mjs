@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  ADR_PAIR_IDS,
+  FITO_ELIGIBLE_IDS,
   FX_SERIES,
   HISTORY_DATES,
   MSCI_INDEX_MAP,
@@ -12,8 +14,11 @@ import {
 } from '../src/data/marketHistory.js';
 import {
   alignMarketSeries,
+  applyFitoOverlay,
+  calcAdrPremiumMetrics,
   calcSeriesMetrics,
   convertPriceSeries,
+  dedupeDividends,
   formatAssetPrice,
   getFxRate,
   sliceDateRange,
@@ -387,5 +392,88 @@ describe('Live market series alignment & Yahoo ticker mapping', () => {
     assert.equal(getYahooSymbol('INFY'), 'INFY.NS');
     assert.equal(getYahooSymbol('INFY_ADR'), 'INFY');
     assert.equal(getYahooSymbol('TATAMOTORS'), 'TMPV.NS');
+  });
+});
+
+describe('FITO gross-up & Yahoo dividend deduplication', () => {
+  it('deduplicates Yahoo duplicate dividends within 2 days and ~8% amount', () => {
+    const deduped = dedupeDividends([
+      { date: '2026-07-03', amount: 1.242021 },
+      { date: '2025-06-30', amount: 1.335469 },
+      { date: '2026-07-02', amount: 1.277465 },
+      { date: '2026-12-15', amount: 0.95 },
+    ]);
+    assert.equal(deduped.length, 3);
+    assert.equal(deduped[0].date, '2025-06-30');
+    assert.equal(deduped[1].date, '2026-07-02');
+    assert.equal(deduped[2].date, '2026-12-15');
+  });
+
+  it('applies exact FITO gross-up, ignores pre-window divs, and pins final price', () => {
+    const points = [
+      { date: '2025-01-01', close: 100, adj: 95 },
+      { date: '2025-07-01', close: 100, adj: 100 },
+      { date: '2026-01-01', close: 110, adj: 110 },
+    ];
+    const dividends = [
+      { date: '2025-01-01', amount: 5 }, // On start date -> ignored
+      { date: '2025-07-01', amount: 8.5 }, // FITO @ 15% = 8.5 * 0.15 / 0.85 = 1.5
+    ];
+
+    const r15 = applyFitoOverlay({ points, dividends, fitoTaxRate: 0.15 });
+    assert.equal(r15.meta.divCount, 1);
+    assert.ok(Math.abs(r15.meta.totalFitoPerUnit - 1.5) < 1e-4);
+    assert.ok(Math.abs(r15.prices[r15.prices.length - 1] - 110) < 1e-6);
+    assert.ok(r15.meta.fitoBoostPct > 0);
+
+    const r20 = applyFitoOverlay({ points, dividends, fitoTaxRate: 0.2 });
+    assert.ok(r20.meta.fitoBoostPct > r15.meta.fitoBoostPct);
+
+    const r0 = applyFitoOverlay({ points, dividends, fitoTaxRate: 0 });
+    assert.equal(r0.meta.fitoBoostPct, 0);
+    assert.deepEqual(r0.prices, points.map((p) => p.adj));
+  });
+
+  it('marks only foreign ETFs/ADRs as FITO eligible', () => {
+    for (const id of ['NDIA', 'IIND', 'INDY', 'SMIN', 'HDB', 'IBN']) {
+      assert.ok(FITO_ELIGIBLE_IDS.has(id), `${id} should be FITO eligible`);
+    }
+    for (const id of ['NIFTY50', 'MSCI_INDIA_SC', 'SOL_INDIA_QUAL', 'NIFTYBEES', 'VAS']) {
+      assert.equal(FITO_ELIGIBLE_IDS.has(id), false, `${id} should not be FITO eligible`);
+    }
+  });
+});
+
+describe('ADR parity & premium metrics', () => {
+  it('computes exact implied parity, premium shift, compression impact, and range', () => {
+    const res = calcAdrPremiumMetrics({
+      shareRatio: 3,
+      nsePricesInr: [1000, 900, 865],
+      fxSeries: [{ usdInr: 90 }, { usdInr: 90 }, { usdInr: 92.83 }],
+      // Parities: 33.3333, 30.0000, 27.9543
+      adrPricesUsd: [36.6666667, 29.7, 28.16],
+    });
+    assert.ok(res);
+    assert.ok(Math.abs(res.startPremiumPct - 10) < 1e-3);
+    assert.ok(Math.abs(res.minPremiumPct - -1) < 1e-3);
+    assert.ok(Math.abs(res.maxPremiumPct - 10) < 1e-3);
+    const expectedEnd = (28.16 / ((3 * 865) / 92.83) - 1) * 100;
+    assert.ok(Math.abs(res.endPremiumPct - expectedEnd) < 1e-4);
+    const expectedCompression = ((1 + expectedEnd / 100) / 1.1 - 1) * 100;
+    assert.ok(Math.abs(res.compressionImpactPct - expectedCompression) < 1e-4);
+  });
+
+  it('attaches numeric adrShareRatio and populates ADR_PAIR_IDS for all 4 pairs', () => {
+    const catalog = buildAssetCatalog(null);
+    for (const id of ['HDB', 'HDFCBANK', 'IBN', 'ICICIBANK', 'RDY', 'DRREDDY', 'INFY_ADR', 'INFY']) {
+      assert.ok(ADR_PAIR_IDS.has(id), `Missing ${id} in ADR_PAIR_IDS`);
+    }
+    const hdb = catalog.get('HDB');
+    const hdfc = catalog.get('HDFCBANK');
+    assert.equal(hdb.adrShareRatio, 3);
+    assert.equal(hdfc.adrShareRatio, 3);
+    assert.equal(catalog.get('IBN').adrShareRatio, 2);
+    assert.equal(catalog.get('RDY').adrShareRatio, 1);
+    assert.equal(catalog.get('INFY_ADR').adrShareRatio, 1);
   });
 });

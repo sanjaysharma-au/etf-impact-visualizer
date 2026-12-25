@@ -5,6 +5,7 @@ import {
   US_FISCAL_DATA,
   US_HIGH_FREQUENCY_INDICATORS,
   US_MACRO_CONFIG,
+  US_PEER_PE_CHARTS,
   US_VALUATION,
 } from '../src/data/usIndicators.js';
 import {
@@ -12,6 +13,7 @@ import {
   AUS_FISCAL_DATA,
   AUS_HIGH_FREQUENCY_INDICATORS,
   AUS_MACRO_CONFIG,
+  AUS_PEER_PE_CHARTS,
   AUS_VALUATION,
 } from '../src/data/ausIndicators.js';
 import { calcImpliedNiftyValuation } from '../src/data/indiaIndicators.js';
@@ -42,6 +44,21 @@ describe('US Macro dataset integrity', () => {
     assert.ok(implied.pe > 23 && implied.zoneLabel === 'Elevated');
     assert.equal(US_MACRO_CONFIG.benchmarkId, 'SP500');
   });
+
+  it('includes valid 5Y P/E histories for NASDAQ-100, Russell 2000, S&P 400, and DJIA', () => {
+    assert.equal(US_PEER_PE_CHARTS.length, 4);
+    assert.equal(US_MACRO_CONFIG.valuationSection.peerPeCharts, US_PEER_PE_CHARTS);
+    const ids = new Set(US_PEER_PE_CHARTS.map((c) => c.id));
+    for (const id of ['nasdaq100', 'russell2000', 'sp400', 'djia']) {
+      assert.ok(ids.has(id), `Missing US peer P/E chart ${id}`);
+    }
+    for (const c of US_PEER_PE_CHARTS) {
+      assert.equal(c.peHistory.length, 24);
+      assert.ok(c.peHistory.every((pt) => Number.isFinite(pt.pe) && pt.pe > 0));
+      assert.equal(c.peHistory.at(-1).pe, c.pe);
+      assert.ok(c.pe5yAvg > 0 && c.peBandLow < c.peBandHigh);
+    }
+  });
 });
 
 describe('Australia Macro dataset integrity', () => {
@@ -68,5 +85,20 @@ describe('Australia Macro dataset integrity', () => {
     const implied = calcImpliedNiftyValuation(8876.3, AUS_VALUATION);
     assert.ok(implied.pe > 18 && implied.earningsYieldPct > 4);
     assert.equal(AUS_MACRO_CONFIG.benchmarkId, 'ASX200');
+  });
+
+  it('includes valid 5Y P/E histories for XSO, XMD, XFJ, and XJR', () => {
+    assert.equal(AUS_PEER_PE_CHARTS.length, 4);
+    assert.equal(AUS_MACRO_CONFIG.valuationSection.peerPeCharts, AUS_PEER_PE_CHARTS);
+    const ids = new Set(AUS_PEER_PE_CHARTS.map((c) => c.id));
+    for (const id of ['xso', 'xmd', 'xfj', 'xjr']) {
+      assert.ok(ids.has(id), `Missing AUS peer P/E chart ${id}`);
+    }
+    for (const c of AUS_PEER_PE_CHARTS) {
+      assert.equal(c.peHistory.length, 24);
+      assert.ok(c.peHistory.every((pt) => Number.isFinite(pt.pe) && pt.pe > 0));
+      assert.equal(c.peHistory.at(-1).pe, c.pe);
+      assert.ok(c.pe5yAvg > 0 && c.peBandLow < c.peBandHigh);
+    }
   });
 });

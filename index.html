@@ -87,6 +87,15 @@
             Multi-Stock Scenario
             <span id="scenarioCountBadge" class="count-badge" hidden>0</span>
           </button>
+          <button
+            id="modeOverlapBtn"
+            class="seg-btn"
+            role="tab"
+            aria-selected="false"
+            type="button"
+          >
+            ETF Overlap &amp; X-Ray
+          </button>
         </div>
 
         <div class="mode-hint" id="weightStatusNote">
@@ -400,6 +409,95 @@
         </section>
       </main>
 
+      <!-- Main Workspace: MULTI-ETF OVERLAP & LOOK-THROUGH X-RAY -->
+      <main id="overlapView" class="workspace-grid overlap-workspace" hidden>
+        <aside class="panel control-panel">
+          <section class="control-group">
+            <span class="field-label">Quick Portfolio Presets</span>
+            <div id="overlapPresets" class="presets-wrap"></div>
+          </section>
+
+          <section class="control-group">
+            <div class="control-head">
+              <span class="field-label">Your ETF &amp; ADR Mix</span>
+              <div id="overlapInputModeSwitcher" class="mini-tabs" role="group" aria-label="Allocation input mode"></div>
+            </div>
+            <div id="overlapAllocList" class="overlap-alloc-list"></div>
+          </section>
+
+          <section class="control-group">
+            <span class="field-label">Add Stock, ETF, or ADR</span>
+            <div class="picker-wrap overlap-add-picker">
+              <input
+                id="overlapAddInput"
+                type="text"
+                class="text-input compact"
+                placeholder="Search any stock, ETF, ADR, or custom ticker…"
+                autocomplete="off"
+              />
+              <div id="overlapAddDropdown" class="picker-dropdown" role="listbox" hidden></div>
+            </div>
+            <div id="overlapAddPills" class="quick-bench-pills"></div>
+          </section>
+
+          <section class="control-group">
+            <span class="field-label">Pairwise ETF Overlap</span>
+            <div id="overlapPairwiseBox" class="overlap-pairwise-list"></div>
+          </section>
+        </aside>
+
+        <section class="visual-column">
+          <div id="overlapKpiGrid" class="kpi-grid"></div>
+
+          <article class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Top Look-Through Stock Exposures</h2>
+                <p class="panel-sub">Combined weight across selected ETFs &amp; ADRs · Click any bar to compare performance</p>
+              </div>
+              <div id="overlapChartFilter" class="mini-tabs" role="group" aria-label="Holdings chart filter"></div>
+            </div>
+            <div id="overlapHoldingsChart" class="chart-container"></div>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Combined Sector Exposure</h2>
+                <p class="panel-sub">Aggregated across all selected ETFs &amp; ADRs, stacked by source fund</p>
+              </div>
+            </div>
+            <div id="overlapSectorChart" class="chart-container"></div>
+          </article>
+
+          <article class="panel table-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Full Look-Through Holdings</h2>
+                <p class="panel-sub">Shows exact per-ETF weight (in-fund % → portfolio %) · Click any stock to open its chart</p>
+              </div>
+              <span id="overlapTableCount" class="table-meta-badge">0 stocks</span>
+            </div>
+            <div class="overlap-table-toolbar">
+              <div id="overlapTableFilters" class="mini-tabs" role="group" aria-label="Filter holdings table"></div>
+              <input
+                id="overlapTableSearch"
+                type="text"
+                class="text-input compact overlap-search-input"
+                placeholder="Search stock or sector (e.g. ETERNAL, TITAN)…"
+                autocomplete="off"
+              />
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead id="overlapTableHead"></thead>
+                <tbody id="overlapTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </main>
+
       <!-- Main Workspace: STOCK DETAIL & PERFORMANCE COMPARISON -->
       <main id="stockDetailView" class="stock-detail-view" hidden>
         <!-- Stock Top Navigation Bar -->
@@ -621,6 +719,13 @@
               </div>
               <div id="niftyEpsChart" class="chart-container"></div>
             </article>
+          </div>
+          <div id="macroPeerPeWrap" class="peer-pe-wrap">
+            <div class="macro-sub-head">
+              <h4 id="macroPeerPeTitle">Indices &amp; ETFs — P/E Ratio History (5Y)</h4>
+              <p id="macroPeerPeSub" class="panel-sub"></p>
+            </div>
+            <div id="macroPeerPeGrid" class="macro-two-col"></div>
           </div>
         </section>
 
