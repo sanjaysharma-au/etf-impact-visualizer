@@ -34,20 +34,49 @@ function niceTicks(minVal, maxVal, targetCount = 4) {
   return { min: lo, max: hi, ticks };
 }
 
+function formatCompactLevel(val, prefix = '', locale = 'en-US') {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '—';
+  const maxFrac = Math.abs(n) < 200 ? 2 : 0;
+  return `${prefix}${n.toLocaleString(locale, {
+    minimumFractionDigits: maxFrac,
+    maximumFractionDigits: maxFrac,
+  })}`;
+}
+
+function formatCompactEps(val, prefix = '', locale = 'en-US') {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '—';
+  const maxFrac = Math.abs(n) < 10 ? 2 : Math.abs(n) < 200 ? 1 : 0;
+  return `${prefix}${n.toLocaleString(locale, {
+    minimumFractionDigits: maxFrac,
+    maximumFractionDigits: maxFrac,
+  })}`;
+}
+
 /**
- * Line chart with shaded fair-value band & dashed historical average line.
+ * Dual-axis 3-line valuation chart:
+ * - Left Y-axis: P/E Ratio with shaded fair-value band & dashed historical average
+ * - Right Y-axis: Index/ETF Level & Implied TTM EPS (both normalized to Base 100)
+ *   so the visual gap between Level and EPS directly highlights multiple expansion/compression.
  */
 export function renderBandLineChart(container, opts) {
   const {
     points,
     valueKey,
     labelKey = 'label',
+    levelKey = null,
     avgValue,
+    avgLabel = 'Avg',
     bandLow,
     bandHigh,
     unit = '×',
     color = '#2563eb',
     levelLabel = 'Index',
+    levelPrefix = '',
+    epsPrefix = '',
+    locale = 'en-US',
+    wide = false,
     onHoverTooltip,
   } = opts;
 
@@ -56,116 +85,287 @@ export function renderBandLineChart(container, opts) {
     return;
   }
 
-  const width = 580;
-  const height = 240;
-  const pad = { top: 20, right: 20, bottom: 32, left: 48 };
+  const getRawLevel = (pt) => {
+    const v = levelKey ? pt[levelKey] : pt.level ?? pt.nifty;
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+
+  const firstLevel = getRawLevel(points[0]);
+  const firstPe = Number(points[0][valueKey]);
+  const hasOverlay =
+    firstLevel !== null &&
+    Number.isFinite(firstPe) &&
+    firstPe > 0 &&
+    points.every((pt) => getRawLevel(pt) !== null && Number(pt[valueKey]) > 0);
+
+  const levelColor = '#0f172a';
+  const epsColor = '#059669';
+
+  const derived = points.map((pt) => {
+    const pe = Number(pt[valueKey]);
+    const level = getRawLevel(pt);
+    const eps = level !== null && pe > 0 ? level / pe : null;
+    return { pt, pe, level, eps };
+  });
+
+  const level0 = hasOverlay ? derived[0].level : null;
+  const eps0 = hasOverlay ? derived[0].eps : null;
+  if (hasOverlay) {
+    for (const d of derived) {
+      d.levelIdx = (d.level / level0) * 100;
+      d.epsIdx = (d.eps / eps0) * 100;
+    }
+  }
+
+  const width = wide ? 960 : 580;
+  const height = wide ? 310 : 252;
+  const pad = { top: 22, right: hasOverlay ? 46 : 20, bottom: 32, left: 48 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
-  const vals = points.map((p) => Number(p[valueKey]));
-  const rawMin = Math.min(...vals, bandLow ?? Infinity) - 0.8;
-  const rawMax = Math.max(...vals, bandHigh ?? -Infinity) + 0.8;
-  const { min, max, ticks } = niceTicks(rawMin, rawMax, 4);
+  const peVals = derived.map((d) => d.pe);
+  const rawMin = Math.min(...peVals, bandLow ?? Infinity) - 0.8;
+  const rawMax = Math.max(...peVals, bandHigh ?? -Infinity) + 0.8;
+  const { min: peMin, max: peMax, ticks: peTicks } = niceTicks(rawMin, rawMax, 4);
 
   const sx = (i) =>
-    points.length <= 1 ? pad.left : pad.left + (i / (points.length - 1)) * plotW;
-  const sy = (v) => pad.top + ((max - v) / (max - min || 1)) * plotH;
+    derived.length <= 1 ? pad.left : pad.left + (i / (derived.length - 1)) * plotW;
+  const syPe = (v) => pad.top + ((peMax - v) / (peMax - peMin || 1)) * plotH;
 
-  const pathD = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(i).toFixed(1)},${sy(Number(p[valueKey])).toFixed(1)}`)
-    .join(' ');
+  let idxMin = 0;
+  let idxMax = 200;
+  let idxTicks = [];
+  let syIdx = () => pad.top;
+  if (hasOverlay) {
+    const idxVals = derived.flatMap((d) => [d.levelIdx, d.epsIdx]);
+    const iMin = Math.min(...idxVals) * 0.94;
+    const iMax = Math.max(...idxVals) * 1.05;
+    const r = niceTicks(iMin, iMax, 4);
+    idxMin = r.min;
+    idxMax = r.max;
+    idxTicks = r.ticks;
+    syIdx = (v) => pad.top + ((idxMax - v) / (idxMax - idxMin || 1)) * plotH;
+  }
 
-  const lastPt = points[points.length - 1];
-  const lastX = sx(points.length - 1);
-  const lastY = sy(Number(lastPt[valueKey]));
+  const makePath = (getter) =>
+    derived
+      .map((d, i) => `${i === 0 ? 'M' : 'L'}${sx(i).toFixed(1)},${getter(d).toFixed(1)}`)
+      .join(' ');
 
-  const xStep = Math.max(1, Math.ceil(points.length / 6));
+  const pePathD = makePath((d) => syPe(d.pe));
+  const levelPathD = hasOverlay ? makePath((d) => syIdx(d.levelIdx)) : '';
+  const epsPathD = hasOverlay ? makePath((d) => syIdx(d.epsIdx)) : '';
+
+  const lastIdx = derived.length - 1;
+  const lastX = sx(lastIdx);
+
+  const targetXLabels = wide ? 10 : 6;
+  const xStep = Math.max(1, Math.ceil(derived.length / targetXLabels));
   const xLabelIndices = [];
-  for (let i = 0; i < points.length; i += xStep) xLabelIndices.push(i);
-  if (xLabelIndices[xLabelIndices.length - 1] !== points.length - 1) {
-    xLabelIndices.push(points.length - 1);
+  for (let i = 0; i < derived.length; i += xStep) xLabelIndices.push(i);
+  if (xLabelIndices[xLabelIndices.length - 1] !== lastIdx) {
+    xLabelIndices.push(lastIdx);
   }
 
   const bandMarkup =
     Number.isFinite(bandLow) && Number.isFinite(bandHigh)
-      ? `<rect x="${pad.left}" y="${sy(bandHigh).toFixed(1)}" width="${plotW}" height="${Math.max(0, sy(bandLow) - sy(bandHigh)).toFixed(1)}" fill="#059669" fill-opacity="0.08" />`
+      ? `<rect x="${pad.left}" y="${syPe(bandHigh).toFixed(1)}" width="${plotW}" height="${Math.max(0, syPe(bandLow) - syPe(bandHigh)).toFixed(1)}" fill="#059669" fill-opacity="0.08" />`
       : '';
 
   const avgMarkup = Number.isFinite(avgValue)
     ? `
-      <line x1="${pad.left}" y1="${sy(avgValue).toFixed(1)}" x2="${width - pad.right}" y2="${sy(avgValue).toFixed(1)}"
-            stroke="#64748b" stroke-width="1.3" stroke-dasharray="4 4" />
-      <text x="${width - pad.right - 2}" y="${(sy(avgValue) - 5).toFixed(1)}" text-anchor="end"
-            font-size="10" font-weight="600" fill="#64748b">Avg ${avgValue.toFixed(1)}${escapeHtml(unit)}</text>
+      <line x1="${pad.left}" y1="${syPe(avgValue).toFixed(1)}" x2="${width - pad.right}" y2="${syPe(avgValue).toFixed(1)}"
+            stroke="${color}" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="4 4" />
+      <text x="${pad.left + 5}" y="${(syPe(avgValue) - 4).toFixed(1)}" text-anchor="start"
+            font-size="9.5" font-weight="600" fill="#64748b">${escapeHtml(avgLabel)} ${avgValue.toFixed(1)}${escapeHtml(unit)}</text>
+    `
+    : '';
+
+  const legendHtml = hasOverlay
+    ? `
+      <div class="macro-inline-legend macro-series-legend">
+        <button type="button" class="macro-series-toggle" data-series="pe" aria-pressed="true">
+          <span class="legend-dot" style="background:${color}"></span>P/E Ratio (Left)
+        </button>
+        <button type="button" class="macro-series-toggle" data-series="level" aria-pressed="true">
+          <span class="legend-dot" style="background:${levelColor}"></span>${escapeHtml(levelLabel)} (Right · Base 100)
+        </button>
+        <button type="button" class="macro-series-toggle" data-series="eps" aria-pressed="true">
+          <span class="legend-line-dashed" style="border-color:${epsColor}"></span>Implied TTM EPS (Right · Base 100)
+        </button>
+      </div>
+    `
+    : '';
+
+  const rightAxisMarkup = hasOverlay
+    ? `
+      <text x="${width - pad.right}" y="${pad.top - 8}" text-anchor="end" class="macro-axis-caption">Base 100</text>
+      ${idxTicks
+        .map(
+          (v) => `
+        <text x="${width - pad.right + 7}" y="${(syIdx(v) + 3.5).toFixed(1)}" text-anchor="start" class="axis-label">${Math.round(v)}</text>
+      `
+        )
+        .join('')}
     `
     : '';
 
   container.innerHTML = `
+    ${legendHtml}
     <svg class="chart-svg macro-svg" viewBox="0 0 ${width} ${height}" role="img">
-      ${bandMarkup}
+      <g class="macro-layer" data-layer="pe">
+        ${bandMarkup}
+      </g>
       <g class="grid-lines">
-        ${ticks
+        <text x="${pad.left - 8}" y="${pad.top - 8}" text-anchor="end" class="macro-axis-caption">P/E (${escapeHtml(unit)})</text>
+        ${peTicks
           .map(
             (v) => `
-          <line x1="${pad.left}" y1="${sy(v).toFixed(1)}" x2="${width - pad.right}" y2="${sy(v).toFixed(1)}"
+          <line x1="${pad.left}" y1="${syPe(v).toFixed(1)}" x2="${width - pad.right}" y2="${syPe(v).toFixed(1)}"
                 stroke="#eef1f5" stroke-width="1" />
-          <text x="${pad.left - 8}" y="${(sy(v) + 4).toFixed(1)}" text-anchor="end" class="axis-label">${v.toFixed(0)}${escapeHtml(unit)}</text>
+          <text x="${pad.left - 8}" y="${(syPe(v) + 3.5).toFixed(1)}" text-anchor="end" class="axis-label">${v.toFixed(0)}${escapeHtml(unit)}</text>
         `
           )
           .join('')}
+        ${rightAxisMarkup}
         ${xLabelIndices
           .map(
             (i) => `
-          <text x="${sx(i).toFixed(1)}" y="${height - 10}" text-anchor="middle" class="axis-label">${escapeHtml(points[i][labelKey])}</text>
+          <text x="${sx(i).toFixed(1)}" y="${height - 10}" text-anchor="middle" class="axis-label">${escapeHtml(derived[i].pt[labelKey])}</text>
         `
           )
           .join('')}
       </g>
-      ${avgMarkup}
-      <path d="${pathD}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
-      <circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="4.5" fill="${color}" stroke="#ffffff" stroke-width="2" />
-      ${points
-        .map(
-          (p, i) => `
-        <circle class="macro-hit-pt" data-idx="${i}" cx="${sx(i).toFixed(1)}" cy="${sy(Number(p[valueKey])).toFixed(1)}"
-                r="10" fill="transparent" style="cursor: pointer;" />
+      <g class="macro-layer" data-layer="pe">
+        ${avgMarkup}
+        <path d="${pePathD}" fill="none" stroke="${color}" stroke-width="${wide ? '2.4' : '2.2'}" stroke-linejoin="round" stroke-linecap="round" />
+        <circle cx="${lastX.toFixed(1)}" cy="${syPe(derived[lastIdx].pe).toFixed(1)}" r="3.8" fill="${color}" stroke="#ffffff" stroke-width="1.6" />
+      </g>
+      ${
+        hasOverlay
+          ? `
+        <g class="macro-layer" data-layer="level">
+          <path d="${levelPathD}" fill="none" stroke="${levelColor}" stroke-opacity="0.82" stroke-width="${wide ? '1.9' : '1.65'}" stroke-linejoin="round" stroke-linecap="round" />
+          <circle cx="${lastX.toFixed(1)}" cy="${syIdx(derived[lastIdx].levelIdx).toFixed(1)}" r="3.2" fill="${levelColor}" stroke="#ffffff" stroke-width="1.4" />
+        </g>
+        <g class="macro-layer" data-layer="eps">
+          <path d="${epsPathD}" fill="none" stroke="${epsColor}" stroke-width="${wide ? '1.9' : '1.65'}" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round" />
+          <circle cx="${lastX.toFixed(1)}" cy="${syIdx(derived[lastIdx].epsIdx).toFixed(1)}" r="3.2" fill="${epsColor}" stroke="#ffffff" stroke-width="1.4" />
+        </g>
       `
-        )
-        .join('')}
+          : ''
+      }
+      <line class="macro-xhair" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + plotH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3" hidden />
+      <circle class="macro-hover-dot" data-dot="pe" r="4.5" fill="${color}" stroke="#ffffff" stroke-width="2" hidden />
+      ${hasOverlay ? `<circle class="macro-hover-dot" data-dot="level" r="4" fill="${levelColor}" stroke="#ffffff" stroke-width="1.8" hidden />` : ''}
+      ${hasOverlay ? `<circle class="macro-hover-dot" data-dot="eps" r="4" fill="${epsColor}" stroke="#ffffff" stroke-width="1.8" hidden />` : ''}
+      <rect class="macro-hit-area" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor: crosshair;" />
     </svg>
   `;
 
-  container.querySelectorAll('.macro-hit-pt').forEach((dot) => {
-    const idx = Number(dot.getAttribute('data-idx'));
-    const pt = points[idx];
-    dot.addEventListener('pointermove', (ev) => {
+  const visible = { pe: true, level: true, eps: true };
+  container.querySelectorAll('.macro-series-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-series');
+      visible[key] = !visible[key];
+      btn.setAttribute('aria-pressed', String(visible[key]));
+      btn.classList.toggle('is-off', !visible[key]);
+      container.querySelectorAll(`[data-layer="${key}"]`).forEach((g) => {
+        g.style.display = visible[key] ? '' : 'none';
+      });
+    });
+  });
+
+  const hitArea = container.querySelector('.macro-hit-area');
+  const xhair = container.querySelector('.macro-xhair');
+  const dotPe = container.querySelector('[data-dot="pe"]');
+  const dotLvl = container.querySelector('[data-dot="level"]');
+  const dotEps = container.querySelector('[data-dot="eps"]');
+
+  const hideHover = () => {
+    if (xhair) xhair.setAttribute('hidden', '');
+    if (dotPe) dotPe.setAttribute('hidden', '');
+    if (dotLvl) dotLvl.setAttribute('hidden', '');
+    if (dotEps) dotEps.setAttribute('hidden', '');
+    onHoverTooltip?.(null, null);
+  };
+
+  if (hitArea) {
+    hitArea.addEventListener('pointermove', (ev) => {
+      const rect = hitArea.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / (rect.width || 1)));
+      const idx = Math.round(ratio * (derived.length - 1));
+      const d = derived[idx];
+      const cx = sx(idx).toFixed(1);
+
+      if (xhair) {
+        xhair.setAttribute('x1', cx);
+        xhair.setAttribute('x2', cx);
+        xhair.removeAttribute('hidden');
+      }
+      if (dotPe && visible.pe) {
+        dotPe.setAttribute('cx', cx);
+        dotPe.setAttribute('cy', syPe(d.pe).toFixed(1));
+        dotPe.removeAttribute('hidden');
+      } else if (dotPe) {
+        dotPe.setAttribute('hidden', '');
+      }
+      if (dotLvl && hasOverlay && visible.level) {
+        dotLvl.setAttribute('cx', cx);
+        dotLvl.setAttribute('cy', syIdx(d.levelIdx).toFixed(1));
+        dotLvl.removeAttribute('hidden');
+      } else if (dotLvl) {
+        dotLvl.setAttribute('hidden', '');
+      }
+      if (dotEps && hasOverlay && visible.eps) {
+        dotEps.setAttribute('cx', cx);
+        dotEps.setAttribute('cy', syIdx(d.epsIdx).toFixed(1));
+        dotEps.removeAttribute('hidden');
+      } else if (dotEps) {
+        dotEps.setAttribute('hidden', '');
+      }
+
       if (!onHoverTooltip) return;
-      const extra =
-        pt.pb !== undefined
-          ? `<div class="tt-row"><span>P/B Ratio</span><strong>${pt.pb.toFixed(2)}×</strong></div>`
-          : '';
-      const niftyRow =
-        pt.nifty !== undefined
-          ? `<div class="tt-row"><span>${escapeHtml(levelLabel)}</span><strong>${pt.nifty.toLocaleString('en-IN')}</strong></div>`
-          : '';
       const avgDiffRow =
         Number.isFinite(avgValue) && avgValue > 0
           ? (() => {
-              const diffPct = ((Number(pt[valueKey]) / avgValue) - 1) * 100;
+              const diffPct = ((d.pe / avgValue) - 1) * 100;
               const cls = diffPct > 0.05 ? 'neg' : diffPct < -0.05 ? 'pos' : '';
               const sign = diffPct > 0 ? '+' : '';
-              return `<div class="tt-row"><span>vs 5Y Avg</span><strong class="${cls}">${sign}${diffPct.toFixed(1)}%</strong></div>`;
+              return `<div class="tt-row"><span>vs ${escapeHtml(avgLabel)}</span><strong class="${cls}">${sign}${diffPct.toFixed(1)}%</strong></div>`;
             })()
           : '';
+      const overlayRows = hasOverlay
+        ? (() => {
+            const lvlChg = d.levelIdx - 100;
+            const epsChg = d.epsIdx - 100;
+            return `
+              <div class="tt-row">
+                <span><span class="tt-dot" style="background:${levelColor}; margin-right:5px;"></span>${escapeHtml(levelLabel)}</span>
+                <strong>${escapeHtml(formatCompactLevel(d.level, levelPrefix, locale))} <span class="${lvlChg >= 0 ? 'pos' : 'neg'}">(${lvlChg >= 0 ? '+' : ''}${lvlChg.toFixed(0)}%)</span></strong>
+              </div>
+              <div class="tt-row">
+                <span><span class="tt-dot" style="background:${epsColor}; margin-right:5px;"></span>TTM EPS</span>
+                <strong>${escapeHtml(formatCompactEps(d.eps, epsPrefix, locale))} <span class="${epsChg >= 0 ? 'pos' : 'neg'}">(${epsChg >= 0 ? '+' : ''}${epsChg.toFixed(0)}%)</span></strong>
+              </div>
+            `;
+          })()
+        : '';
+      const pbRow =
+        d.pt.pb !== undefined
+          ? `<div class="tt-row"><span>P/B Ratio</span><strong>${d.pt.pb.toFixed(2)}×</strong></div>`
+          : '';
+
       onHoverTooltip(
         ev,
-        `<div class="tt-title">${escapeHtml(pt[labelKey])}</div>
-         <div class="tt-row"><span>P/E Ratio</span><strong>${Number(pt[valueKey]).toFixed(2)}${escapeHtml(unit)}</strong></div>
-         ${avgDiffRow}${extra}${niftyRow}`
+        `<div class="tt-title">${escapeHtml(d.pt[labelKey])}${hasOverlay ? ` <span class="tt-sub">vs ${escapeHtml(derived[0].pt[labelKey])}</span>` : ''}</div>
+         <div class="tt-row"><span><span class="tt-dot" style="background:${color}; margin-right:5px;"></span>P/E Ratio</span><strong>${d.pe.toFixed(2)}${escapeHtml(unit)}</strong></div>
+         ${avgDiffRow}${overlayRows}${pbRow}`
       );
     });
-    dot.addEventListener('pointerleave', () => onHoverTooltip?.(null, null));
-  });
+    hitArea.addEventListener('pointerleave', hideHover);
+  }
 }
 
 /**

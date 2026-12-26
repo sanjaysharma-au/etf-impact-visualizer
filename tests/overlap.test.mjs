@@ -5,6 +5,9 @@ import {
   EPI_STOCKS,
   INDA_STOCKS,
   NDQ_STOCKS,
+  NIFTY_MIDCAP150_STOCKS,
+  NIFTY_NEXT50_STOCKS,
+  NIFTY_SMALLCAP250_STOCKS,
   PORTFOLIO_FUNDS,
   PORTFOLIO_PRESETS,
   SMIN_STOCKS,
@@ -134,8 +137,8 @@ describe('Multi-ETF overlap & look-through engine', () => {
     assert.deepEqual(withRunningTotal([]), []);
   });
 
-  it('defines valid fund metadata across all ETFs and ADRs', () => {
-    assert.equal(PORTFOLIO_FUNDS.length, 16);
+  it('defines valid fund metadata across all ETFs, indexes, and ADRs', () => {
+    assert.equal(PORTFOLIO_FUNDS.length, 21);
     const ids = new Set(PORTFOLIO_FUNDS.map((f) => f.id));
     for (const id of [
       'NDIA',
@@ -154,6 +157,11 @@ describe('Multi-ETF overlap & look-through engine', () => {
       'IBN',
       'RDY',
       'INFY_ADR',
+      'NIFTY50_IDX',
+      'NIFTY_NEXT50',
+      'NIFTY_MIDCAP150',
+      'NIFTY_SMALLCAP250',
+      'MSCI_INDIA_SC',
     ]) {
       assert.ok(ids.has(id), `Missing fund ${id}`);
     }
@@ -164,10 +172,64 @@ describe('Multi-ETF overlap & look-through engine', () => {
       ['NDQ_STOCKS', NDQ_STOCKS],
       ['VAS_STOCKS', VAS_STOCKS],
       ['SPY_STOCKS', SPY_STOCKS],
+      ['NIFTY_NEXT50_STOCKS', NIFTY_NEXT50_STOCKS],
+      ['NIFTY_MIDCAP150_STOCKS', NIFTY_MIDCAP150_STOCKS],
+      ['NIFTY_SMALLCAP250_STOCKS', NIFTY_SMALLCAP250_STOCKS],
     ]) {
       const sum = arr.reduce((s, h) => s + h.weight, 0);
       assert.ok(Math.abs(sum - 100) < 0.01, `${label} expected 100%, got ${sum}`);
     }
+  });
+
+  it('computes ETF overlap against NIFTY Next 50, Midcap 150, and Smallcap 250', () => {
+    assert.equal(NIFTY_NEXT50_STOCKS.length, 50);
+    assert.equal(new Set(NIFTY_NEXT50_STOCKS.map((s) => s.symbol)).size, 50);
+    assert.equal(NIFTY_MIDCAP150_STOCKS.length, 150);
+    assert.equal(new Set(NIFTY_MIDCAP150_STOCKS.map((s) => s.symbol)).size, 150);
+    assert.equal(NIFTY_SMALLCAP250_STOCKS.length, 250);
+    assert.equal(new Set(NIFTY_SMALLCAP250_STOCKS.map((s) => s.symbol)).size, 250);
+
+    const sminVsSc = computePortfolioOverlap({
+      allocations: [
+        { fundId: 'SMIN', amount: 50 },
+        { fundId: 'NIFTY_SMALLCAP250', amount: 50 },
+      ],
+    });
+    assert.equal(sminVsSc.pairwiseOverlaps.length, 1);
+    assert.ok(sminVsSc.pairwiseOverlaps[0].sharedCount >= 200);
+    assert.ok(sminVsSc.pairwiseOverlaps[0].overlapPct > 50);
+    for (const sym of ['SONACOMS', 'NAVINFLUOR', 'DELHIVERY']) {
+      const row = sminVsSc.holdings.find((h) => h.symbol === sym);
+      assert.ok(row && row.fundCount === 2, `Expected ${sym} to overlap SMIN & Smallcap 250`);
+    }
+
+    const msciScVsSc = computePortfolioOverlap({
+      allocations: [
+        { fundId: 'MSCI_INDIA_SC', amount: 50 },
+        { fundId: 'NIFTY_SMALLCAP250', amount: 50 },
+      ],
+    });
+    assert.equal(msciScVsSc.pairwiseOverlaps.length, 1);
+    assert.ok(msciScVsSc.pairwiseOverlaps[0].sharedCount >= 200);
+    assert.ok(msciScVsSc.pairwiseOverlaps[0].overlapPct > 50);
+
+    const iindVsMc = computePortfolioOverlap({
+      allocations: [
+        { fundId: 'IIND', amount: 50 },
+        { fundId: 'NIFTY_MIDCAP150', amount: 50 },
+      ],
+    });
+    assert.ok(iindVsMc.pairwiseOverlaps[0].sharedCount >= 5);
+    assert.ok(iindVsMc.holdings.find((h) => h.symbol === 'PERSISTENT')?.fundCount === 2);
+
+    const incoVsMc = computePortfolioOverlap({
+      allocations: [
+        { fundId: 'INCO', amount: 50 },
+        { fundId: 'NIFTY_MIDCAP150', amount: 50 },
+      ],
+    });
+    assert.ok(incoVsMc.pairwiseOverlaps[0].sharedCount >= 3);
+    assert.ok(incoVsMc.holdings.find((h) => h.symbol === 'INDHOTEL')?.fundCount === 2);
   });
 
   it('registers full SMIN and INDA holdings in asset & overlap catalogs with no residual buckets', () => {

@@ -25,6 +25,7 @@ import { createStockDetailController } from './views/stockDetail.js';
 import { createMacroDashboardController } from './views/macroDashboard.js';
 import { createRetirementViewController } from './views/retirementView.js';
 import { createOverlapViewController } from './views/overlapView.js';
+import { createPdfExporter } from './utils/pdfExport.js';
 
 function createInitialFundState(fund) {
   return {
@@ -75,7 +76,9 @@ function getFmt() {
 }
 
 function getFundAssetId(fundId) {
-  return fundId === 'inco' ? 'INCO' : 'NIFTY50';
+  if (fundId === 'inco') return 'INCO';
+  if (fundId === 'msci_india_sc') return 'MSCI_INDIA_SC';
+  return 'NIFTY50';
 }
 
 // DOM references
@@ -91,6 +94,8 @@ const els = {
   macroNavSwitcher: document.getElementById('macroNavSwitcher'),
   openRetirementBtn: document.getElementById('openRetirementBtn'),
   openDataModalBtn: document.getElementById('openDataModalBtn'),
+  exportPdfBtn: document.getElementById('exportPdfBtn'),
+  pdfReportHeader: document.getElementById('pdfReportHeader'),
   resetAllBtn: document.getElementById('resetAllBtn'),
   modeBar: document.getElementById('modeBar'),
   totalWeightDisplay: document.getElementById('totalWeightDisplay'),
@@ -313,15 +318,14 @@ function populateStaticSelects() {
 function populateCompareSelect() {
   const fs = getFundState();
   const ranked = getRankedStocks();
+  const rankBySymbol = new Map(ranked.map((r, i) => [r.symbol, i + 1]));
   const options = [
     `<option value="NONE">None</option>`,
     ...ranked
       .filter((s) => s.symbol !== fs.selectedSymbol)
       .map(
         (s) =>
-          `<option value="${escapeHtml(s.symbol)}">${escapeHtml(s.symbol)} (${s.weight.toFixed(2)}% · #${
-            ranked.findIndex((r) => r.symbol === s.symbol) + 1
-          })</option>`
+          `<option value="${escapeHtml(s.symbol)}">${escapeHtml(s.symbol)} (${s.weight.toFixed(2)}% · #${rankBySymbol.get(s.symbol)})</option>`
       ),
   ];
   els.compareSelect.innerHTML = options.join('');
@@ -591,11 +595,12 @@ function renderExplorer() {
     const sorted = [...filtered].sort((a, b) => b.pointsPer1Pct - a.pointsPer1Pct);
     const maxPts = Math.max(...sorted.map((s) => s.pointsPer1Pct), 1e-9);
     const allRanked = getRankedStocks();
+    const rankBySymbol = new Map(allRanked.map((r, i) => [r.symbol, i + 1]));
     els.explorerBody.innerHTML = `
       <div class="rank-list">
         ${sorted
           .map((s) => {
-            const globalRank = allRanked.findIndex((r) => r.symbol === s.symbol) + 1;
+            const globalRank = rankBySymbol.get(s.symbol) || 0;
             const pct = (s.pointsPer1Pct / maxPts) * 100;
             const color = SECTOR_COLORS[s.sector] || '#2563eb';
             return `
@@ -996,6 +1001,60 @@ const overlapView = createOverlapViewController({
   getFundStates: () => state.fundStates,
   onSelectStock: (sym) => navigateToStock(sym),
   onHoverTooltip: handleTooltip,
+});
+
+function buildCurrentPdfContext() {
+  const fund = getActiveFund();
+  const fs = getFundState();
+  const fmt = getFmt();
+  const totalWeight = getTotalWeight(fs.stocks);
+  const stock = getStock(fs.selectedSymbol);
+  const effWeight = totalWeight > 0 ? (stock.weight / totalWeight) * 100 : 0;
+
+  return {
+    route: state.route,
+    mode: state.mode,
+    single: {
+      fund: { ticker: fund.ticker, shortName: fund.shortName },
+      indexLevelFormatted: fmt.formatValue(fs.indexLevel, 2),
+      selectedSymbol: stock.symbol,
+      selectedName: stock.name,
+      weightPct: `${effWeight.toFixed(2)}%`,
+      changePctFormatted: formatSigned(fs.changePct, 2, '%'),
+      compareSymbol: fs.compareSymbol,
+      explorerTab: state.explorerTab,
+      sectorFilter: fs.sectorFilter,
+      searchFilter: fs.searchFilter,
+      isDirtyData: fs.isDirtyData,
+    },
+    scenario: {
+      fund: { ticker: fund.ticker, shortName: fund.shortName },
+      indexLevelFormatted: fmt.formatValue(fs.indexLevel, 2),
+      movers: Object.entries(fs.scenarioMoves).map(([symbol, changePct]) => ({
+        symbol,
+        changePct,
+      })),
+      isDirtyData: fs.isDirtyData,
+    },
+    overlap: overlapView.getExportContext(),
+    stock: stockDetail.getExportContext(),
+    macro: macroDashboard.getExportContext(),
+    retirement: retirementView.getExportContext(),
+  };
+}
+
+const pdfExporter = createPdfExporter({
+  headerEl: els.pdfReportHeader,
+  getContext: buildCurrentPdfContext,
+  onBeforeExport: () => {
+    handleTooltip(null, null);
+    document.querySelectorAll('.picker-dropdown').forEach((dd) => {
+      dd.hidden = true;
+    });
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+  },
 });
 
 function navigateToRetirement(country = state.retireCountry, { pushHash = true } = {}) {
@@ -1463,6 +1522,11 @@ function bindEvents() {
     els.csvFeedback.hidden = true;
     renderModalTable();
     els.dataModal.showModal();
+  });
+
+  // Export current view to PDF
+  els.exportPdfBtn?.addEventListener('click', () => {
+    pdfExporter.exportPdf();
   });
 
   const closeModal = () => els.dataModal.close();

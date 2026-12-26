@@ -8,7 +8,14 @@
 
 import { DEFAULT_INDEX_LEVEL as NIFTY_LEVEL, DEFAULT_STOCKS as NIFTY_STOCKS } from './nifty50.js';
 import { DEFAULT_INDEX_LEVEL as INCO_LEVEL, DEFAULT_STOCKS as INCO_STOCKS } from './inco.js';
-import { IIND_STOCKS, INDA_STOCKS, SMIN_STOCKS } from './etfHoldings.js';
+import {
+  IIND_STOCKS,
+  INDA_STOCKS,
+  NIFTY_MIDCAP150_STOCKS,
+  NIFTY_NEXT50_STOCKS,
+  NIFTY_SMALLCAP250_STOCKS,
+  SMIN_STOCKS,
+} from './etfHoldings.js';
 
 const END_DATE_ISO = '2026-12-17';
 const WEEKS_COUNT = 261; // 262 weekly points (~5 years: Dec 16, 2021 .. Dec 17, 2026)
@@ -163,6 +170,7 @@ const BENCHMARK_DEFS = [
     exchange: 'MSCI',
     sector: 'India Small-Cap Index (NTR)',
     nativeCurrency: 'USD',
+    fundId: 'msci_india_sc',
     anchors: [2400.83, 2035.35, 2304.33, 2546.23, 3116.61, 3828.91, 3955.33, 3743.6, 3641.55, 3670.51, 3779.54],
     weeklyVol: 0.019,
   },
@@ -649,12 +657,14 @@ export function buildAssetCatalog(fundStates) {
     memberships.get(s.symbol).push({ fundId: 'iind', ticker: 'IIND.AX', weight: s.weight });
   }
 
-  for (const s of SMIN_STOCKS) {
+  const msciScStocks = fundStates?.msci_india_sc?.stocks || SMIN_STOCKS;
+  for (const s of msciScStocks) {
     if (!s.symbol || s.symbol.startsWith('OTHER_')) continue;
     if (!stockMeta.has(s.symbol)) {
       stockMeta.set(s.symbol, { ...s });
       memberships.set(s.symbol, []);
     }
+    memberships.get(s.symbol).push({ fundId: 'msci_india_sc', ticker: 'MSCI INDIA SC', weight: s.weight });
     memberships.get(s.symbol).push({ fundId: 'smin', ticker: 'SMIN', weight: s.weight });
   }
 
@@ -665,6 +675,21 @@ export function buildAssetCatalog(fundStates) {
       memberships.set(s.symbol, []);
     }
     memberships.get(s.symbol).push({ fundId: 'inda', ticker: 'INDA', weight: s.weight });
+  }
+
+  for (const [list, fundId, ticker] of [
+    [NIFTY_NEXT50_STOCKS, 'nifty_next50', 'NEXT 50'],
+    [NIFTY_MIDCAP150_STOCKS, 'nifty_midcap150', 'MIDCAP 150'],
+    [NIFTY_SMALLCAP250_STOCKS, 'nifty_smallcap250', 'SMALLCAP 250'],
+  ]) {
+    for (const s of list) {
+      if (!s.symbol || s.symbol.startsWith('OTHER_')) continue;
+      if (!stockMeta.has(s.symbol)) {
+        stockMeta.set(s.symbol, { ...s });
+        memberships.set(s.symbol, []);
+      }
+      memberships.get(s.symbol).push({ fundId, ticker, weight: s.weight });
+    }
   }
 
   for (const [symbol, s] of stockMeta.entries()) {

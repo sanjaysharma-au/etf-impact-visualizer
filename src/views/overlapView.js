@@ -45,6 +45,7 @@ export function createOverlapViewController({
   };
 
   let bound = false;
+  let lastSnapshot = null;
 
   const dom = {
     presets: rootEl.querySelector('#overlapPresets'),
@@ -145,6 +146,7 @@ export function createOverlapViewController({
 
     const groups = [
       { label: 'ETFs (Look-Through)', items: available.filter((i) => i.kind === 'etf') },
+      { label: 'Indexes (Look-Through)', items: available.filter((i) => i.kind === 'index') },
       { label: 'India ADRs (NYSE · USD)', items: available.filter((i) => i.kind === 'adr') },
       {
         label: 'India Stocks (NSE · INR)',
@@ -162,11 +164,13 @@ export function createOverlapViewController({
       htmlParts.push(`<div class="picker-group-label">${escapeHtml(grp.label)}</div>`);
       for (const item of grp.items) {
         const badge =
-          item.kind === 'adr'
-            ? 'ADR'
-            : item.kind === 'etf'
-              ? `${item.currency} · ${item.merPct.toFixed(2)}%`
-              : `${item.exchange} · ${item.currency}`;
+          item.kind === 'index'
+            ? 'INDEX'
+            : item.kind === 'adr'
+              ? 'ADR'
+              : item.kind === 'etf'
+                ? `${item.currency} · ${item.merPct.toFixed(2)}%`
+                : `${item.exchange} · ${item.currency}`;
         htmlParts.push(`
           <button
             type="button"
@@ -302,7 +306,7 @@ export function createOverlapViewController({
           data-ov-add="${escapeHtml(f.id)}"
         >
           <span>+ ${escapeHtml(f.ticker)}</span>
-          <span class="bench-cur">${f.kind === 'adr' ? 'ADR' : escapeHtml(f.currency)}</span>
+          <span class="bench-cur">${f.kind === 'index' ? 'INDEX' : f.kind === 'adr' ? 'ADR' : escapeHtml(f.currency)}</span>
         </button>
       `
       )
@@ -401,6 +405,14 @@ export function createOverlapViewController({
 
     const chartHoldings =
       viewState.chartFilter === 'overlap' ? holdings.filter((h) => h.isOverlapping) : holdings;
+    const chartRowCount =
+      viewState.chartFilter === 'top15'
+        ? Math.min(15, chartHoldings.length)
+        : chartHoldings.length;
+    const holdingsChartPanel = dom.holdingsChart?.closest('.chart-panel');
+    if (holdingsChartPanel) {
+      holdingsChartPanel.classList.toggle('is-tall-chart', chartRowCount > 22);
+    }
     renderOverlapHoldingsChart(dom.holdingsChart, {
       holdings: chartHoldings,
       activeFunds,
@@ -461,6 +473,42 @@ export function createOverlapViewController({
     });
 
     const displayed = withRunningTotal(filtered);
+
+    const catalogMap = new Map(catalog.map((f) => [f.id, f]));
+    const totalRaw = viewState.allocations.reduce(
+      (s, a) => s + Math.max(0, Number(a.amount) || 0),
+      0
+    );
+    const activeFilterBtn = filterBtns.find((fb) => fb.id === viewState.tableFilter);
+    lastSnapshot = {
+      allocations: viewState.allocations
+        .map((a) => {
+          const meta = catalogMap.get(a.fundId);
+          if (!meta) return null;
+          const sharePct =
+            totalRaw > 0 ? (Math.max(0, Number(a.amount) || 0) / totalRaw) * 100 : 0;
+          return {
+            id: meta.id,
+            ticker: meta.ticker,
+            amount: Number(a.amount) || 0,
+            sharePct,
+          };
+        })
+        .filter(Boolean),
+      pairwiseOverlaps: result.pairwiseOverlaps.map((p) => ({
+        pair: `${p.fundA.ticker} × ${p.fundB.ticker}`,
+        overlapPct: p.overlapPct,
+        sharedCount: p.sharedCount,
+      })),
+      summary: {
+        uniqueStockCount: summary.uniqueStockCount,
+        overlapStockCount: summary.overlapStockCount,
+        overlapWeightPct: summary.overlapWeightPct,
+      },
+      displayedCount: displayed.length,
+      totalCount: holdings.length,
+      tableFilterLabel: activeFilterBtn ? activeFilterBtn.label : 'All',
+    };
 
     dom.tableCount.textContent = `${displayed.length} of ${holdings.length} stocks`;
     dom.tableHead.innerHTML = `
@@ -670,10 +718,31 @@ export function createOverlapViewController({
     });
   }
 
+  function getExportContext() {
+    if (!lastSnapshot) {
+      updateOutputs();
+    }
+    return {
+      inputMode: viewState.inputMode,
+      chartFilter: viewState.chartFilter,
+      tableFilter: viewState.tableFilter,
+      searchQuery: viewState.searchQuery,
+      ...(lastSnapshot || {
+        allocations: [],
+        pairwiseOverlaps: [],
+        summary: { uniqueStockCount: 0, overlapStockCount: 0, overlapWeightPct: 0 },
+        displayedCount: 0,
+        totalCount: 0,
+        tableFilterLabel: 'All',
+      }),
+    };
+  }
+
   bindEvents();
 
   return {
     render: updateOutputs,
     getState: () => ({ ...viewState }),
+    getExportContext,
   };
 }

@@ -59,11 +59,23 @@
           <button id="openDataModalBtn" class="btn btn-secondary" type="button">
             Edit Data / CSV
           </button>
+          <button id="exportPdfBtn" class="btn btn-secondary export-pdf-btn" type="button" title="Export current view as PDF (Ctrl/Cmd+P)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M14 2v6h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12 18v-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9.5 15.5L12 18l2.5-2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Export PDF</span>
+          </button>
           <button id="resetAllBtn" class="btn btn-ghost" type="button" hidden>
             Reset
           </button>
         </div>
       </header>
+
+      <!-- Print-only Report Header -->
+      <section id="pdfReportHeader" class="pdf-report-header" aria-hidden="true"></section>
 
       <!-- Mode Switcher -->
       <div class="mode-bar" id="modeBar">
@@ -108,8 +120,8 @@
         <!-- Left Control Column -->
         <aside class="panel control-panel">
           <section class="control-group">
-            <label class="field-label" for="stockSearchInput">Select constituent</label>
-            <div class="picker-wrap" id="stockPickerWrap">
+            <label class="field-label no-print" for="stockSearchInput">Select constituent</label>
+            <div class="picker-wrap no-print" id="stockPickerWrap">
               <input
                 id="stockSearchInput"
                 type="text"
@@ -141,14 +153,14 @@
                 <span id="metaSector" class="sector-pill">Financial Services</span>
                 <span id="metaSens" class="meta-sens tabular">1% = 28.46 pts</span>
               </div>
-              <button id="openSelectedStockBtn" class="stock-card-cta" type="button">
+              <button id="openSelectedStockBtn" class="stock-card-cta no-print" type="button">
                 <span>Compare Performance &amp; Currencies</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>
           </section>
 
-          <section class="control-group">
+          <section class="control-group no-print">
             <div class="group-header">
               <span class="field-label">Simulated move</span>
               <div class="mini-tabs" role="tablist">
@@ -214,7 +226,7 @@
             </div>
           </section>
 
-          <section class="control-group">
+          <section class="control-group no-print">
             <label class="field-label" for="compareSelect">Compare slope against</label>
             <select id="compareSelect" class="select-input"></select>
           </section>
@@ -318,12 +330,12 @@
       <!-- Main Workspace: MULTI-STOCK SCENARIO -->
       <main id="scenarioView" class="workspace-grid" hidden>
         <aside class="panel control-panel">
-          <section class="control-group">
+          <section class="control-group no-print">
             <span class="field-label">Quick presets</span>
             <div id="presetList" class="preset-grid"></div>
           </section>
 
-          <section class="control-group">
+          <section class="control-group no-print">
             <span class="field-label">Apply sector shock</span>
             <div class="shock-row">
               <select id="shockSectorSelect" class="select-input"></select>
@@ -333,7 +345,7 @@
             </div>
           </section>
 
-          <section class="control-group">
+          <section class="control-group no-print">
             <div class="group-header">
               <span class="field-label">Add stock to scenario</span>
               <button id="clearScenarioBtn" class="link-btn" type="button">Clear all</button>
@@ -412,7 +424,7 @@
       <!-- Main Workspace: MULTI-ETF OVERLAP & LOOK-THROUGH X-RAY -->
       <main id="overlapView" class="workspace-grid overlap-workspace" hidden>
         <aside class="panel control-panel">
-          <section class="control-group">
+          <section class="control-group no-print">
             <span class="field-label">Quick Portfolio Presets</span>
             <div id="overlapPresets" class="presets-wrap"></div>
           </section>
@@ -420,19 +432,19 @@
           <section class="control-group">
             <div class="control-head">
               <span class="field-label">Your ETF &amp; ADR Mix</span>
-              <div id="overlapInputModeSwitcher" class="mini-tabs" role="group" aria-label="Allocation input mode"></div>
+              <div id="overlapInputModeSwitcher" class="mini-tabs no-print" role="group" aria-label="Allocation input mode"></div>
             </div>
             <div id="overlapAllocList" class="overlap-alloc-list"></div>
           </section>
 
-          <section class="control-group">
-            <span class="field-label">Add Stock, ETF, or ADR</span>
+          <section class="control-group no-print">
+            <span class="field-label">Add Stock, ETF, Index, or ADR</span>
             <div class="picker-wrap overlap-add-picker">
               <input
                 id="overlapAddInput"
                 type="text"
                 class="text-input compact"
-                placeholder="Search any stock, ETF, ADR, or custom ticker…"
+                placeholder="Search any stock, ETF, index (e.g. Midcap 150), ADR, or ticker…"
                 autocomplete="off"
               />
               <div id="overlapAddDropdown" class="picker-dropdown" role="listbox" hidden></div>
@@ -478,7 +490,7 @@
               </div>
               <span id="overlapTableCount" class="table-meta-badge">0 stocks</span>
             </div>
-            <div class="overlap-table-toolbar">
+            <div class="overlap-table-toolbar no-print">
               <div id="overlapTableFilters" class="mini-tabs" role="group" aria-label="Filter holdings table"></div>
               <input
                 id="overlapTableSearch"
@@ -501,7 +513,7 @@
       <!-- Main Workspace: STOCK DETAIL & PERFORMANCE COMPARISON -->
       <main id="stockDetailView" class="stock-detail-view" hidden>
         <!-- Stock Top Navigation Bar -->
-        <div class="stock-nav-bar">
+        <div class="stock-nav-bar no-print">
           <div class="stock-nav-left">
             <button id="stockBackBtn" class="btn btn-secondary compact" type="button">
               ← Back to NIFTY 50
@@ -549,7 +561,7 @@
 
         <!-- Currency & Timeframe Control Bar -->
         <section class="panel perf-toolbar">
-          <div class="perf-toolbar-row">
+          <div class="perf-toolbar-row no-print">
             <div class="currency-control-group">
               <span class="field-label">Compare Currency</span>
               <div id="currencySwitcher" class="segmented currency-switcher" role="tablist" aria-label="Comparison currency"></div>
@@ -579,7 +591,7 @@
             <span class="field-label">Comparing</span>
             <div id="compareActiveChips" class="compare-chips"></div>
           </div>
-          <div class="compare-bar-bottom">
+          <div class="compare-bar-bottom no-print">
             <div class="quick-toggles-col">
               <div class="quick-bench-group">
                 <span class="bench-group-label">ETFs:</span>
@@ -660,7 +672,7 @@
       <main id="macroDashboardView" class="india-dashboard-view" hidden>
         <div class="stock-nav-bar">
           <div class="stock-nav-left">
-            <button id="macroBackBtn" class="btn btn-secondary compact" type="button">
+            <button id="macroBackBtn" class="btn btn-secondary compact no-print" type="button">
               ← Back to Simulator
             </button>
             <div class="india-title-group">
@@ -670,14 +682,14 @@
           </div>
           <div class="stock-nav-right">
             <span id="macroLiveBadge" class="data-source-badge is-loading">Loading live market pulse…</span>
-            <button id="macroCompareBenchBtn" class="btn btn-primary compact" type="button">
+            <button id="macroCompareBenchBtn" class="btn btn-primary compact no-print" type="button">
               Compare NIFTY 50 →
             </button>
           </div>
         </div>
 
         <!-- Country & Category Filter Bar -->
-        <div class="india-filter-bar">
+        <div class="india-filter-bar no-print">
           <div id="macroCountrySwitcher" class="segmented macro-country-switcher" role="tablist" aria-label="Select country macro dashboard"></div>
           <div id="macroCategoryTabs" class="segmented" role="tablist" aria-label="Indicator categories">
             <button class="seg-btn is-active" data-macro-cat="all" role="tab" aria-selected="true" type="button">All</button>
@@ -698,28 +710,21 @@
               <h3 id="macroValuationTitle">NIFTY 50 Valuation &amp; Earnings</h3>
               <p id="macroValuationSub" class="panel-sub"></p>
             </div>
+            <div id="macroPeHorizonSwitcher" class="segmented no-print" role="tablist" aria-label="P/E history timeframe">
+              <button class="seg-btn" data-pe-horizon="5y" role="tab" aria-selected="false" type="button">5Y History</button>
+              <button class="seg-btn is-active" data-pe-horizon="10y" role="tab" aria-selected="true" type="button">10Y History</button>
+            </div>
           </div>
           <div id="valuationKpiGrid" class="kpi-grid"></div>
-          <div class="macro-two-col">
-            <article class="panel chart-panel">
-              <div class="panel-header">
-                <div>
-                  <h2 id="macroPeChartTitle">P/E Ratio (5Y History)</h2>
-                  <p id="macroPeChartSub" class="panel-sub"></p>
-                </div>
+          <article class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="macroPeChartTitle">P/E, Price &amp; TTM EPS History</h2>
+                <p id="macroPeChartSub" class="panel-sub"></p>
               </div>
-              <div id="niftyPeChart" class="chart-container"></div>
-            </article>
-            <article class="panel chart-panel">
-              <div class="panel-header">
-                <div>
-                  <h2 id="macroEpsChartTitle">Earnings (TTM EPS)</h2>
-                  <p id="macroEpsChartSub" class="panel-sub"></p>
-                </div>
-              </div>
-              <div id="niftyEpsChart" class="chart-container"></div>
-            </article>
-          </div>
+            </div>
+            <div id="niftyPeChart" class="chart-container"></div>
+          </article>
           <div id="macroPeerPeWrap" class="peer-pe-wrap">
             <div class="macro-sub-head">
               <h4 id="macroPeerPeTitle">Indices &amp; ETFs — P/E Ratio History (5Y)</h4>
@@ -806,7 +811,7 @@
 
       <!-- Main Workspace: RETIREMENT CALCULATOR (India & Australia) -->
       <main id="retirementView" class="retirement-view" hidden>
-        <div class="stock-nav-bar">
+        <div class="stock-nav-bar no-print">
           <div class="stock-nav-left">
             <button id="retireBackBtn" class="btn btn-secondary compact" type="button">
               ← Back to Simulator
@@ -821,7 +826,7 @@
           </div>
         </div>
 
-        <div class="india-filter-bar">
+        <div class="india-filter-bar no-print">
           <div id="retireCountrySwitcher" class="segmented macro-country-switcher" role="tablist" aria-label="Select retirement country"></div>
           <div id="retirePresets" class="retire-presets"></div>
         </div>
@@ -839,7 +844,7 @@
                   <h2 id="retireWealthTitle">Projected Wealth Trajectory</h2>
                   <p id="retireWealthSub" class="panel-sub"></p>
                 </div>
-                <div id="retireWealthScopeSwitcher" class="mini-tabs" role="group" aria-label="Wealth chart scope"></div>
+                <div id="retireWealthScopeSwitcher" class="mini-tabs no-print" role="group" aria-label="Wealth chart scope"></div>
               </div>
               <div id="retireWealthChart" class="chart-container"></div>
             </article>

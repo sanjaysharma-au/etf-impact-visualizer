@@ -13,8 +13,27 @@ import { DEFAULT_STOCKS as NIFTY_STOCKS } from './nifty50.js';
 import { DEFAULT_STOCKS as INCO_STOCKS } from './inco.js';
 import { SMIN_SNAPSHOT_LABEL, SMIN_STOCKS } from './sminHoldings.js';
 import { INDA_SNAPSHOT_LABEL, INDA_STOCKS } from './indaHoldings.js';
+import {
+  NIFTY_MIDCAP150_SNAPSHOT_LABEL,
+  NIFTY_MIDCAP150_STOCKS,
+  NIFTY_NEXT50_SNAPSHOT_LABEL,
+  NIFTY_NEXT50_STOCKS,
+  NIFTY_SMALLCAP250_SNAPSHOT_LABEL,
+  NIFTY_SMALLCAP250_STOCKS,
+} from './indiaIndexHoldings.js';
 
-export { SMIN_SNAPSHOT_LABEL, SMIN_STOCKS, INDA_SNAPSHOT_LABEL, INDA_STOCKS };
+export {
+  SMIN_SNAPSHOT_LABEL,
+  SMIN_STOCKS,
+  INDA_SNAPSHOT_LABEL,
+  INDA_STOCKS,
+  NIFTY_NEXT50_SNAPSHOT_LABEL,
+  NIFTY_NEXT50_STOCKS,
+  NIFTY_MIDCAP150_SNAPSHOT_LABEL,
+  NIFTY_MIDCAP150_STOCKS,
+  NIFTY_SMALLCAP250_SNAPSHOT_LABEL,
+  NIFTY_SMALLCAP250_STOCKS,
+};
 
 export const IIND_SNAPSHOT_LABEL = 'Dec 24, 2026 · Betashares official CSV (30 equities)';
 
@@ -315,6 +334,66 @@ export const PORTFOLIO_FUNDS = [
       { symbol: 'INFY', name: 'Infosys Ltd.', sector: 'Information Technology', weight: 100, price: 1840 },
     ],
   },
+  {
+    id: 'NIFTY50_IDX',
+    ticker: 'NIFTY 50',
+    name: 'NIFTY 50 Index',
+    exchange: 'NSE',
+    currency: 'INR',
+    merPct: 0,
+    color: '#1d4ed8',
+    kind: 'index',
+    snapshotNote: 'NSE Large-Cap Index (50 stocks)',
+    getHoldings: (fundStates) => fundStates?.nifty50?.stocks || NIFTY_STOCKS,
+  },
+  {
+    id: 'NIFTY_NEXT50',
+    ticker: 'NEXT 50',
+    name: 'NIFTY Next 50 Index',
+    exchange: 'NSE',
+    currency: 'INR',
+    merPct: 0,
+    color: '#0d9488',
+    kind: 'index',
+    snapshotNote: NIFTY_NEXT50_SNAPSHOT_LABEL,
+    getHoldings: () => NIFTY_NEXT50_STOCKS,
+  },
+  {
+    id: 'NIFTY_MIDCAP150',
+    ticker: 'MIDCAP 150',
+    name: 'NIFTY Midcap 150 Index',
+    exchange: 'NSE',
+    currency: 'INR',
+    merPct: 0,
+    color: '#0284c7',
+    kind: 'index',
+    snapshotNote: NIFTY_MIDCAP150_SNAPSHOT_LABEL,
+    getHoldings: () => NIFTY_MIDCAP150_STOCKS,
+  },
+  {
+    id: 'NIFTY_SMALLCAP250',
+    ticker: 'SMALLCAP 250',
+    name: 'NIFTY Smallcap 250 Index',
+    exchange: 'NSE',
+    currency: 'INR',
+    merPct: 0,
+    color: '#c2410c',
+    kind: 'index',
+    snapshotNote: NIFTY_SMALLCAP250_SNAPSHOT_LABEL,
+    getHoldings: () => NIFTY_SMALLCAP250_STOCKS,
+  },
+  {
+    id: 'MSCI_INDIA_SC',
+    ticker: 'MSCI INDIA SC',
+    name: 'MSCI India Small Cap Index',
+    exchange: 'MSCI',
+    currency: 'USD',
+    merPct: 0,
+    color: '#9333ea',
+    kind: 'index',
+    snapshotNote: 'MSCI Small-Cap Index (429 equities · SMIN proxy)',
+    getHoldings: (fundStates) => fundStates?.msci_india_sc?.stocks || SMIN_STOCKS,
+  },
 ];
 
 export const QUICK_OVERLAP_IDS = [
@@ -324,6 +403,10 @@ export const QUICK_OVERLAP_IDS = [
   'INDY',
   'SMIN',
   'INDA',
+  'NIFTY_MIDCAP150',
+  'NIFTY_SMALLCAP250',
+  'MSCI_INDIA_SC',
+  'NIFTY_NEXT50',
   'VAS',
   'NDQ',
   'SPY',
@@ -411,13 +494,16 @@ export function buildOverlapInstrumentCatalog(fundStates = null, customItems = [
     catalog.push(fund);
   }
 
-  // 2. Direct India stocks (NSE · INR) across NIFTY 50, INCO, IIND, SMIN, and INDA
+  // 2. Direct India stocks (NSE · INR) across ETFs & NSE indexes
   const indiaSources = [
     ...(fundStates?.nifty50?.stocks || NIFTY_STOCKS),
     ...(fundStates?.inco?.stocks || INCO_STOCKS),
     ...IIND_STOCKS,
     ...SMIN_STOCKS,
     ...INDA_STOCKS,
+    ...NIFTY_NEXT50_STOCKS,
+    ...NIFTY_MIDCAP150_STOCKS,
+    ...NIFTY_SMALLCAP250_STOCKS,
   ];
   for (const s of indiaSources) {
     const raw = String(s?.symbol || '').trim().toUpperCase();
@@ -516,6 +602,30 @@ export const PORTFOLIO_PRESETS = [
       { fundId: 'NDIA', amount: 70 },
       { fundId: 'HDB', amount: 15 },
       { fundId: 'IBN', amount: 15 },
+    ],
+  },
+  {
+    id: 'smin-smallcap250',
+    label: 'SMIN vs Smallcap 250',
+    allocations: [
+      { fundId: 'SMIN', amount: 50 },
+      { fundId: 'NIFTY_SMALLCAP250', amount: 50 },
+    ],
+  },
+  {
+    id: 'msci-sc-smallcap250',
+    label: 'MSCI SC vs Smallcap 250',
+    allocations: [
+      { fundId: 'MSCI_INDIA_SC', amount: 50 },
+      { fundId: 'NIFTY_SMALLCAP250', amount: 50 },
+    ],
+  },
+  {
+    id: 'iind-midcap150',
+    label: 'IIND vs Midcap 150',
+    allocations: [
+      { fundId: 'IIND', amount: 50 },
+      { fundId: 'NIFTY_MIDCAP150', amount: 50 },
     ],
   },
 ];

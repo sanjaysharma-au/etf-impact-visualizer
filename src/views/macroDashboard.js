@@ -47,7 +47,7 @@ const INDIA_MACRO_CONFIG = {
   benchmarkLabel: 'NIFTY 50',
   currencySymbol: '₹',
   currencyLocale: 'en-IN',
-  pulseOrder: ['NIFTY50', 'BANKNIFTY', 'INDIAVIX', 'USDINR', 'BRENT'],
+  pulseOrder: ['NIFTY50', 'BANKNIFTY', 'MSCI_INDIA_SC', 'INDIAVIX', 'USDINR', 'BRENT'],
   pulseFallback: MARKET_PULSE_FALLBACK,
   valuationSection: {
     title: 'NIFTY 50 Valuation & Earnings',
@@ -58,7 +58,7 @@ const INDIA_MACRO_CONFIG = {
     epsChartSub: 'Semi-annual / annual trailing EPS trajectory · hover for YoY %',
     data: NIFTY_VALUATION,
     peerPeTitle: 'India ETFs & Broad Market — P/E Ratio History (5Y)',
-    peerPeSub: 'Trailing P/E vs 5-year historical average & fair-value band for INCO, SMIN, Midcap 150 & Smallcap 250',
+    peerPeSub: 'Trailing P/E vs 5-year historical average & fair-value band for MSCI India Small Cap, SMIN, Midcap 150, Smallcap 250 & INCO',
     peerPeCharts: INDIA_PEER_PE_CHARTS,
   },
   fiscalSection: {
@@ -197,6 +197,7 @@ export function createMacroDashboardController({
   const viewState = {
     country: 'india',
     category: 'all', // 'all' | 'valuation' | 'fiscal' | 'exports' | 'hf'
+    peHorizon: '10y', // '5y' | '10y'
     liveCache: {}, // country -> { tickers, fetchedAt, status }
   };
 
@@ -215,13 +216,11 @@ export function createMacroDashboardController({
 
     valuationTitle: rootEl.querySelector('#macroValuationTitle'),
     valuationSub: rootEl.querySelector('#macroValuationSub'),
+    peHorizonSwitcher: rootEl.querySelector('#macroPeHorizonSwitcher'),
     valuationKpis: rootEl.querySelector('#valuationKpiGrid'),
     peChartTitle: rootEl.querySelector('#macroPeChartTitle'),
     peChartSub: rootEl.querySelector('#macroPeChartSub'),
     peChart: rootEl.querySelector('#niftyPeChart'),
-    epsChartTitle: rootEl.querySelector('#macroEpsChartTitle'),
-    epsChartSub: rootEl.querySelector('#macroEpsChartSub'),
-    epsChart: rootEl.querySelector('#niftyEpsChart'),
     peerPeWrap: rootEl.querySelector('#macroPeerPeWrap'),
     peerPeTitle: rootEl.querySelector('#macroPeerPeTitle'),
     peerPeSub: rootEl.querySelector('#macroPeerPeSub'),
@@ -389,12 +388,25 @@ export function createMacroDashboardController({
           ? 'is-elevated'
           : 'is-fair';
 
+    const is10y = viewState.peHorizon === '10y';
+    const horizonLabel = is10y ? '10Y' : '5Y';
+    const avgLabel = `${horizonLabel} Avg`;
+    const slicePoints = (hist) => (is10y ? hist : hist.slice(-24));
+    const pickAvg = (obj) => (is10y ? obj.pe10yAvg ?? obj.pe5yAvg : obj.pe5yAvg);
+    const primaryAvg = pickAvg(val);
+
+    if (dom.peHorizonSwitcher) {
+      dom.peHorizonSwitcher.querySelectorAll('[data-pe-horizon]').forEach((btn) => {
+        const active = btn.getAttribute('data-pe-horizon') === viewState.peHorizon;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+    }
+
     dom.valuationTitle.textContent = vSec.title;
     dom.valuationSub.textContent = vSec.subtitle;
-    dom.peChartTitle.textContent = vSec.peChartTitle;
-    dom.peChartSub.textContent = vSec.peChartSub;
-    dom.epsChartTitle.textContent = vSec.epsChartTitle;
-    dom.epsChartSub.textContent = vSec.epsChartSub;
+    dom.peChartTitle.textContent = `${cfg.benchmarkLabel} — P/E, Price & TTM EPS (${horizonLabel} History)`;
+    dom.peChartSub.textContent = `${vSec.peChartSub} · Price & Implied TTM EPS indexed to Base 100 on right axis`;
 
     dom.valuationKpis.innerHTML = `
       <article class="kpi-card">
@@ -402,7 +414,7 @@ export function createMacroDashboardController({
         <div class="kpi-value tabular">${implied.pe.toFixed(2)}×</div>
         <div class="kpi-sub">
           <span class="zone-pill ${zoneClass}">${escapeHtml(implied.zoneLabel)}</span>
-          <span class="tabular">5Y avg ${val.pe5yAvg.toFixed(1)}×</span>
+          <span class="tabular">${horizonLabel} avg ${primaryAvg.toFixed(1)}×</span>
         </div>
       </article>
       <article class="kpi-card">
@@ -423,33 +435,35 @@ export function createMacroDashboardController({
     `;
 
     renderBandLineChart(dom.peChart, {
-      points: val.peHistory,
+      points: slicePoints(val.peHistory),
       valueKey: 'pe',
-      avgValue: val.pe5yAvg,
+      avgValue: primaryAvg,
+      avgLabel,
       bandLow: val.peBandLow,
       bandHigh: val.peBandHigh,
       unit: '×',
       color: '#2563eb',
       levelLabel: cfg.benchmarkLabel,
-      onHoverTooltip,
-    });
-
-    renderBarChart(dom.epsChart, {
-      points: val.epsHistory,
-      valueKey: 'eps',
-      subValueKey: 'yoyPct',
-      unitPrefix: cfg.currencySymbol,
-      unitSuffix: '',
-      barColor: '#2563eb',
-      highlightColor: '#059669',
+      levelPrefix: '',
+      epsPrefix: cfg.currencySymbol,
+      locale: cfg.currencyLocale,
+      wide: true,
       onHoverTooltip,
     });
 
     const peerCharts = Array.isArray(vSec.peerPeCharts) ? vSec.peerPeCharts : [];
     if (dom.peerPeWrap && dom.peerPeGrid) {
       dom.peerPeWrap.hidden = peerCharts.length === 0;
-      if (dom.peerPeTitle) dom.peerPeTitle.textContent = vSec.peerPeTitle || 'Indices & ETFs — P/E Ratio History (5Y)';
-      if (dom.peerPeSub) dom.peerPeSub.textContent = vSec.peerPeSub || '';
+      if (dom.peerPeTitle) {
+        dom.peerPeTitle.textContent = (vSec.peerPeTitle || 'Indices & ETFs — P/E Ratio History (5Y)').replace(
+          /\(5Y\)/,
+          `(${horizonLabel})`
+        );
+      }
+      if (dom.peerPeSub) {
+        const baseSub = (vSec.peerPeSub || '').replace(/5-year/i, is10y ? '10-year' : '5-year');
+        dom.peerPeSub.textContent = `${baseSub} · P/E (left) · Price & Implied TTM EPS Base 100 (right)`;
+      }
 
       dom.peerPeGrid.innerHTML = peerCharts
         .map((chart) => {
@@ -465,8 +479,9 @@ export function createMacroDashboardController({
               : zLabel === 'Elevated'
                 ? 'is-elevated'
                 : 'is-fair';
-          const diffPct = ((chart.pe / chart.pe5yAvg) - 1) * 100;
-          const diffStr = `${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}% vs 5Y avg`;
+          const peerAvg = pickAvg(chart);
+          const diffPct = ((chart.pe / peerAvg) - 1) * 100;
+          const diffStr = `${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}% vs ${horizonLabel} avg`;
           return `
             <article class="panel chart-panel">
               <div class="panel-header">
@@ -490,13 +505,19 @@ export function createMacroDashboardController({
         const box = dom.peerPeGrid.querySelector(`[data-peer-pe="${chart.id}"]`);
         if (!box) continue;
         renderBandLineChart(box, {
-          points: chart.peHistory,
+          points: slicePoints(chart.peHistory),
           valueKey: 'pe',
-          avgValue: chart.pe5yAvg,
+          avgValue: pickAvg(chart),
+          avgLabel,
           bandLow: chart.peBandLow,
           bandHigh: chart.peBandHigh,
           unit: '×',
           color: chart.color,
+          levelLabel: chart.ticker || chart.title,
+          levelPrefix: chart.levelPrefix ?? '',
+          epsPrefix: chart.epsPrefix ?? cfg.currencySymbol,
+          locale: cfg.currencyLocale,
+          wide: false,
           onHoverTooltip,
         });
       }
@@ -726,6 +747,29 @@ export function createMacroDashboardController({
       viewState.category = btn.getAttribute('data-macro-cat');
       applyCategoryFilter();
     });
+
+    if (dom.peHorizonSwitcher) {
+      dom.peHorizonSwitcher.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-pe-horizon]');
+        if (!btn) return;
+        const next = btn.getAttribute('data-pe-horizon');
+        if (next && next !== viewState.peHorizon) {
+          viewState.peHorizon = next;
+          renderValuationSection();
+        }
+      });
+    }
+  }
+
+  function getExportContext() {
+    const cfg = getConfig();
+    return {
+      country: viewState.country,
+      countryName: cfg.name,
+      pageTitle: cfg.pageTitle,
+      category: viewState.category,
+      peHorizon: viewState.peHorizon,
+    };
   }
 
   bindEvents();
@@ -735,5 +779,6 @@ export function createMacroDashboardController({
     render,
     getFooterNote: () => getConfig().footerNote,
     getCountry: () => viewState.country,
+    getExportContext,
   };
 }

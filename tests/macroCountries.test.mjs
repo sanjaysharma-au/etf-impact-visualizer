@@ -45,7 +45,9 @@ describe('US Macro dataset integrity', () => {
     assert.equal(US_MACRO_CONFIG.benchmarkId, 'SP500');
   });
 
-  it('includes valid 5Y P/E histories for NASDAQ-100, Russell 2000, S&P 400, and DJIA', () => {
+  it('includes valid 10Y P/E histories for S&P 500, NASDAQ-100, Russell 2000, S&P 400, and DJIA', () => {
+    assert.equal(US_VALUATION.peHistory.length, 40);
+    assert.ok(US_VALUATION.pe5yAvg > 0 && US_VALUATION.pe10yAvg > 0);
     assert.equal(US_PEER_PE_CHARTS.length, 4);
     assert.equal(US_MACRO_CONFIG.valuationSection.peerPeCharts, US_PEER_PE_CHARTS);
     const ids = new Set(US_PEER_PE_CHARTS.map((c) => c.id));
@@ -53,10 +55,17 @@ describe('US Macro dataset integrity', () => {
       assert.ok(ids.has(id), `Missing US peer P/E chart ${id}`);
     }
     for (const c of US_PEER_PE_CHARTS) {
-      assert.equal(c.peHistory.length, 24);
-      assert.ok(c.peHistory.every((pt) => Number.isFinite(pt.pe) && pt.pe > 0));
+      assert.equal(c.peHistory.length, 40);
+      assert.equal(c.peHistory[0].label, 'Mar 17');
+      assert.equal(c.peHistory.at(-1).label, 'Dec 26');
+      assert.ok(
+        c.peHistory.every(
+          (pt) => Number.isFinite(pt.pe) && pt.pe > 0 && Number.isFinite(pt.level) && pt.level > 0
+        ),
+        `${c.id} missing valid pe/level`
+      );
       assert.equal(c.peHistory.at(-1).pe, c.pe);
-      assert.ok(c.pe5yAvg > 0 && c.peBandLow < c.peBandHigh);
+      assert.ok(c.pe5yAvg > 0 && c.pe10yAvg > 0 && c.peBandLow < c.peBandHigh);
     }
   });
 });
@@ -87,7 +96,9 @@ describe('Australia Macro dataset integrity', () => {
     assert.equal(AUS_MACRO_CONFIG.benchmarkId, 'ASX200');
   });
 
-  it('includes valid 5Y P/E histories for XSO, XMD, XFJ, and XJR', () => {
+  it('includes valid 10Y P/E histories for ASX 200, XSO, XMD, XFJ, and XJR', () => {
+    assert.equal(AUS_VALUATION.peHistory.length, 40);
+    assert.ok(AUS_VALUATION.pe5yAvg > 0 && AUS_VALUATION.pe10yAvg > 0);
     assert.equal(AUS_PEER_PE_CHARTS.length, 4);
     assert.equal(AUS_MACRO_CONFIG.valuationSection.peerPeCharts, AUS_PEER_PE_CHARTS);
     const ids = new Set(AUS_PEER_PE_CHARTS.map((c) => c.id));
@@ -95,10 +106,17 @@ describe('Australia Macro dataset integrity', () => {
       assert.ok(ids.has(id), `Missing AUS peer P/E chart ${id}`);
     }
     for (const c of AUS_PEER_PE_CHARTS) {
-      assert.equal(c.peHistory.length, 24);
-      assert.ok(c.peHistory.every((pt) => Number.isFinite(pt.pe) && pt.pe > 0));
+      assert.equal(c.peHistory.length, 40);
+      assert.equal(c.peHistory[0].label, 'Mar 17');
+      assert.equal(c.peHistory.at(-1).label, 'Dec 26');
+      assert.ok(
+        c.peHistory.every(
+          (pt) => Number.isFinite(pt.pe) && pt.pe > 0 && Number.isFinite(pt.level) && pt.level > 0
+        ),
+        `${c.id} missing valid pe/level`
+      );
       assert.equal(c.peHistory.at(-1).pe, c.pe);
-      assert.ok(c.pe5yAvg > 0 && c.peBandLow < c.peBandHigh);
+      assert.ok(c.pe5yAvg > 0 && c.pe10yAvg > 0 && c.peBandLow < c.peBandHigh);
     }
   });
 });

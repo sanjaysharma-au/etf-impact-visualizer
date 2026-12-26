@@ -11,6 +11,7 @@ import {
   SCENARIO_PRESETS as INCO_PRESETS,
   SNAPSHOT_LABEL as INCO_SNAPSHOT,
 } from './inco.js';
+import { SMIN_SNAPSHOT_LABEL, SMIN_STOCKS } from './sminHoldings.js';
 import { formatNumber, formatSigned } from '../engine/impact.js';
 
 export const SECTOR_COLORS = {
@@ -19,6 +20,9 @@ export const SECTOR_COLORS = {
   'Beverages': '#0284c7',
   'E-Commerce & Tech': '#7c3aed',
   'Hospitality': '#d97706',
+  'Industrials': '#4f46e5',
+  'Real Estate': '#b45309',
+  'Other': '#64748b',
 };
 
 export const FUNDS = [
@@ -99,6 +103,76 @@ export const FUNDS = [
     csvFilename: 'inco-weights.csv',
     stocks: INCO_STOCKS,
     presets: INCO_PRESETS,
+  },
+  {
+    id: 'msci_india_sc',
+    ticker: 'MSCI INDIA SC',
+    name: 'MSCI India Small Cap Index',
+    shortName: 'MSCI India SC',
+    badgeSub: '429 · Index',
+    kind: 'index',
+    kindLabel: 'index',
+    defaultLevel: 3779.54,
+    levelStep: 0.05,
+    levelMin: 1,
+    levelMax: 500000,
+    levelPrefix: '',
+    levelUnit: 'pts',
+    levelUnitTitle: 'Point',
+    levelUnitHeader: 'pts',
+    levelLocale: 'en-US',
+    deltaDecimals: 2,
+    shortDeltaDecimals: 2,
+    sensDecimals: 3,
+    axisDecimals: 1,
+    minChartY: 2,
+    minBarMax: 0.5,
+    defaultTargetMove: 5,
+    targetStep: 1,
+    constituentCurrency: '₹',
+    constituentLocale: 'en-IN',
+    defaultSelected: 'GLENMARK',
+    defaultCompare: 'SONACOMS',
+    searchPlaceholder: 'Search symbol or company (e.g. GLENMARK)…',
+    addPlaceholder: 'Type symbol to add (e.g. SONACOMS)…',
+    csvPlaceholder: 'Or paste rows: Symbol,Weight,Price (e.g. GLENMARK,1.4,3329)',
+    snapshotLabel: SMIN_SNAPSHOT_LABEL,
+    footerNote:
+      'Baseline: MSCI India Small Cap Index (Net TR, USD) of 3,779.54 (Dec 2026). All 429 equity constituents and weights are proxied from BlackRock iShares SMIN official holdings CSV (Dec 23, 2026; cash/derivatives excluded, normalized to 100%, USD/INR held constant). Customize weights or prices anytime via Edit Data / CSV.',
+    csvFilename: 'msci-india-smallcap-weights.csv',
+    stocks: SMIN_STOCKS,
+    presets: [
+      {
+        id: 'top5-rally',
+        label: 'Top 5 Surge +5%',
+        description: 'Top 5 MSCI India Small Cap constituents gain +5%',
+        moves: { GLENMARK: 5, SONACOMS: 5, NAVINFLUOR: 5, ATHERENERG: 5, EMBASSY: 5 },
+      },
+      {
+        id: 'pharma-rally',
+        label: 'Pharma & Healthcare +4%',
+        description: 'Leading small-cap pharma & healthcare names gain +4%',
+        moves: { GLENMARK: 4, SAILIFE: 4, ASTERDM: 4, BIOCON: 4, IPCALAB: 4, ACUTAAS: 4 },
+      },
+      {
+        id: 'fin-rally',
+        label: 'Small-Cap Financials +4%',
+        description: 'Leading small-cap financials & wealth managers gain +4%',
+        moves: { MFSL: 4, '360ONE': 4, ANANDRATHI: 4, PIRAMALFIN: 4, MOTILALOFS: 4, PNBHOUSING: 4 },
+      },
+      {
+        id: 'industrials-dip',
+        label: 'Industrials Pullback −4%',
+        description: 'Key small-cap industrial names drop −4%',
+        moves: { DELHIVERY: -4, APARINDS: -4, KEI: -4, BLUESTARCO: -4, CRAFTSMAN: -4 },
+      },
+      {
+        id: 'broad-dip',
+        label: 'Broad Dip −2%',
+        description: 'Every constituent down −2%',
+        all: -2,
+      },
+    ],
   },
 ];
 

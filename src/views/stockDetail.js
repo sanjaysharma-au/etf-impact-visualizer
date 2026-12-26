@@ -627,18 +627,27 @@ export function createStockDetailController({
       });
     });
 
-    const isFundConstituent = primarySeries.memberships.length > 0;
-    const isSimulatedFund = primarySeries.id === 'NIFTY50' || primarySeries.id === 'INCO';
+    const fundStates = getFundStates?.() || {};
+    const simMemberships = primarySeries.memberships.filter((mem) => Boolean(fundStates[mem.fundId]));
+    const isFundConstituent = simMemberships.length > 0;
+    const isSimulatedFund =
+      primarySeries.id === 'NIFTY50' ||
+      primarySeries.id === 'INCO' ||
+      primarySeries.id === 'MSCI_INDIA_SC';
     dom.simulateBtn.hidden = !(isFundConstituent || isSimulatedFund);
     if (isFundConstituent) {
       const targetMem =
-        primarySeries.memberships.find((mem) => mem.fundId === activeFund.id) ||
-        primarySeries.memberships[0];
+        simMemberships.find((mem) => mem.fundId === activeFund.id) || simMemberships[0];
       dom.simulateBtn.textContent = `Simulate in ${targetMem.ticker} →`;
       dom.simulateBtn.dataset.fundId = targetMem.fundId;
     } else if (isSimulatedFund) {
       dom.simulateBtn.textContent = `Simulate ${primarySeries.displaySymbol} →`;
-      dom.simulateBtn.dataset.fundId = primarySeries.id === 'INCO' ? 'inco' : 'nifty50';
+      dom.simulateBtn.dataset.fundId =
+        primarySeries.id === 'INCO'
+          ? 'inco'
+          : primarySeries.id === 'MSCI_INDIA_SC'
+            ? 'msci_india_sc'
+            : 'nifty50';
     }
 
     // Price & period return in currently selected currency
@@ -1274,11 +1283,49 @@ export function createStockDetailController({
     });
   }
 
+  function getExportContext() {
+    const cat = catalog || refreshCatalog();
+    const pAsset = cat?.get(viewState.symbol);
+    const primary = pAsset
+      ? {
+          id: pAsset.id,
+          displaySymbol: pAsset.displaySymbol,
+          name: pAsset.name,
+          nativeCurrency: pAsset.nativeCurrency,
+        }
+      : {
+          id: viewState.symbol || '',
+          displaySymbol: viewState.symbol || '',
+          name: '',
+          nativeCurrency: '',
+        };
+    const compared = viewState.compareIds
+      .map((id) => cat?.get(id))
+      .filter(Boolean)
+      .map((a) => ({
+        id: a.id,
+        displaySymbol: a.displaySymbol,
+        name: a.name,
+        nativeCurrency: a.nativeCurrency,
+      }));
+    return {
+      primary,
+      compared,
+      currencyMode: viewState.currencyMode,
+      timeframe: viewState.timeframe,
+      scaleMode: viewState.scaleMode,
+      returnBasis: viewState.returnBasis,
+      fitoRatePct: viewState.fitoRatePct,
+      dataSource: dataStatus.message || '',
+    };
+  }
+
   bindEvents();
 
   return {
     open,
     render,
     getState: () => ({ ...viewState }),
+    getExportContext,
   };
 }

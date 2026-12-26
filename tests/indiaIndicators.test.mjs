@@ -6,6 +6,7 @@ import {
   GST_DATA,
   HIGH_FREQUENCY_INDICATORS,
   INDIA_PEER_PE_CHARTS,
+  MARKET_PULSE_FALLBACK,
   NIFTY_VALUATION,
   calcImpliedNiftyValuation,
 } from '../src/data/indiaIndicators.js';
@@ -72,7 +73,10 @@ describe('India Exports dataset integrity', () => {
 
 describe('NIFTY 50 valuation & implied P/E calculator', () => {
   it('has valid historical P/E and EPS arrays', () => {
-    assert.ok(NIFTY_VALUATION.peHistory.length >= 20);
+    assert.equal(NIFTY_VALUATION.peHistory.length, 40);
+    assert.equal(NIFTY_VALUATION.peHistory[0].label, 'Mar 17');
+    assert.equal(NIFTY_VALUATION.peHistory.at(-1).label, 'Dec 26');
+    assert.ok(NIFTY_VALUATION.pe5yAvg > 0 && NIFTY_VALUATION.pe10yAvg > 0);
     assert.ok(NIFTY_VALUATION.epsHistory.length >= 8);
     assert.ok(NIFTY_VALUATION.eps > 0 && NIFTY_VALUATION.pe > 0);
   });
@@ -91,17 +95,26 @@ describe('NIFTY 50 valuation & implied P/E calculator', () => {
     assert.equal(rich.zoneLabel, 'Elevated');
   });
 
-  it('includes valid 5Y P/E history for INCO, SMIN, Midcap 150, and Smallcap 250', () => {
-    assert.equal(INDIA_PEER_PE_CHARTS.length, 4);
+  it('includes valid 5Y P/E history for MSCI India Small Cap, SMIN, Midcap 150, Smallcap 250, and INCO', () => {
+    assert.ok(MARKET_PULSE_FALLBACK.MSCI_INDIA_SC);
+    assert.ok(MARKET_PULSE_FALLBACK.MSCI_INDIA_SC.price > 0);
+    assert.equal(INDIA_PEER_PE_CHARTS.length, 5);
     const ids = new Set(INDIA_PEER_PE_CHARTS.map((c) => c.id));
-    for (const id of ['inco', 'smin', 'midcap150', 'smallcap250']) {
+    for (const id of ['msci_india_sc', 'smin', 'midcap150', 'smallcap250', 'inco']) {
       assert.ok(ids.has(id), `Missing India peer P/E chart ${id}`);
     }
     for (const c of INDIA_PEER_PE_CHARTS) {
-      assert.equal(c.peHistory.length, 24);
-      assert.ok(c.peHistory.every((pt) => Number.isFinite(pt.pe) && pt.pe > 0));
+      assert.equal(c.peHistory.length, 40);
+      assert.equal(c.peHistory[0].label, 'Mar 17');
+      assert.equal(c.peHistory.at(-1).label, 'Dec 26');
+      assert.ok(
+        c.peHistory.every(
+          (pt) => Number.isFinite(pt.pe) && pt.pe > 0 && Number.isFinite(pt.level) && pt.level > 0
+        ),
+        `${c.id} missing valid pe/level`
+      );
       assert.equal(c.peHistory.at(-1).pe, c.pe);
-      assert.ok(c.pe5yAvg > 0 && c.peBandLow < c.peBandHigh);
+      assert.ok(c.pe5yAvg > 0 && c.pe10yAvg > 0 && c.peBandLow < c.peBandHigh);
     }
   });
 });

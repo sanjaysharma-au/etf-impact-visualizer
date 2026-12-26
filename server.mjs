@@ -351,6 +351,7 @@ const MACRO_TICKERS_BY_COUNTRY = {
   india: {
     NIFTY50: '^NSEI',
     BANKNIFTY: '^NSEBANK',
+    MSCI_INDIA_SC: 'MSCI:MSCI_INDIA_SC',
     INDIAVIX: '^INDIAVIX',
     USDINR: 'INR=X',
     BRENT: 'BZ=F',
@@ -382,7 +383,11 @@ async function handleMacroApi(countryKey, res) {
   const entries = Object.entries(tickerMap);
   const cfg = { yRange: '1mo', yInterval: '1d', isWeekly: false, isMonthly: false };
   const results = await Promise.allSettled(
-    entries.map(([, ySym]) => fetchYahooSeries(ySym, cfg))
+    entries.map(([tickerKey, ySym]) =>
+      MSCI_INDEX_MAP[tickerKey]
+        ? fetchMsciSeries(MSCI_INDEX_MAP[tickerKey], '1M', cfg).then((data) => ({ data }))
+        : fetchYahooSeries(ySym, cfg)
+    )
   );
 
   const tickers = {};

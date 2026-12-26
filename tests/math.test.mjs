@@ -63,14 +63,33 @@ describe('INCO ETF dataset integrity', () => {
 });
 
 describe('Fund registry and formatters', () => {
-  it('exposes both NIFTY 50 and INCO with valid defaults', () => {
+  it('exposes NIFTY 50, INCO, and MSCI India Small Cap with valid defaults', () => {
     const ids = FUNDS.map((f) => f.id);
-    assert.deepEqual(ids, ['nifty50', 'inco']);
+    assert.deepEqual(ids, ['nifty50', 'inco', 'msci_india_sc']);
     for (const fund of FUNDS) {
       const symbols = new Set(fund.stocks.map((s) => s.symbol));
       assert.ok(symbols.has(fund.defaultSelected), `${fund.id} missing defaultSelected`);
       assert.ok(symbols.has(fund.defaultCompare), `${fund.id} missing defaultCompare`);
     }
+  });
+
+  it('configures MSCI India Small Cap Index with 429 unique constituents summing to 100%', () => {
+    const msci = getFundById('msci_india_sc');
+    assert.equal(msci.stocks.length, 429);
+    const symbols = new Set(msci.stocks.map((s) => s.symbol));
+    assert.equal(symbols.size, 429);
+    const total = getTotalWeight(msci.stocks);
+    assert.ok(Math.abs(total - 100) < 0.01, `Expected weight sum 100, got ${total}`);
+    for (const preset of msci.presets) {
+      if (preset.moves) {
+        for (const sym of Object.keys(preset.moves)) {
+          assert.ok(symbols.has(sym), `Preset ${preset.id} references unknown symbol ${sym}`);
+        }
+      }
+    }
+    const fmt = createFundFormatters(msci);
+    assert.equal(fmt.formatValue(3779.54), '3,779.54');
+    assert.equal(fmt.formatSens(0.5265), '0.527 pts');
   });
 
   it('formats USD deltas and sensitivities cleanly for INCO', () => {

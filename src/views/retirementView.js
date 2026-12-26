@@ -888,11 +888,21 @@ export function createRetirementViewController({
     });
   }
 
+  function getExportContext() {
+    return {
+      country: viewState.country,
+      valueMode: viewState.valueMode,
+      wealthScope: viewState.wealthScope,
+      inputs: { ...viewState.inputs[viewState.country] },
+    };
+  }
+
   bindEvents();
 
   return {
     open,
     render: updateOutputs,
     getCountry: () => viewState.country,
+    getExportContext,
   };
 }
