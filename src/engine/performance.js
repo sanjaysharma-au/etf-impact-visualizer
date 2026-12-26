@@ -602,3 +602,32 @@ export function calcAdrPremiumMetrics({ adrPricesUsd, nsePricesInr, fxSeries, sh
     premiumSeries,
   };
 }
+
+/**
+ * Prepends historical backfill observations strictly before the first live point,
+ * honoring an optional inclusive `minDate` bound. Live points always win on or after
+ * their earliest date.
+ */
+export function spliceBackfillSeries(livePoints, backfillPoints, { minDate = null } = {}) {
+  const clean = (arr) =>
+    (Array.isArray(arr) ? arr : [])
+      .filter(
+        (pt) =>
+          pt &&
+          typeof pt.date === 'string' &&
+          Number.isFinite(Number(pt.price)) &&
+          Number(pt.price) > 0
+      )
+      .map((pt) => ({ date: pt.date, price: Number(pt.price) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+  const live = clean(livePoints);
+  const cutoffBefore = live.length > 0 ? live[0].date : null;
+  const backfill = clean(backfillPoints).filter(
+    (pt) =>
+      (!cutoffBefore || pt.date < cutoffBefore) &&
+      (!minDate || pt.date >= minDate)
+  );
+
+  return [...backfill, ...live];
+}

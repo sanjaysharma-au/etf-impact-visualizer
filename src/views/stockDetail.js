@@ -140,10 +140,10 @@ export function createStockDetailController({
         return ['SMIN', 'NIFTY50'];
       }
       if (asset.id === 'NIFTY_MIDCAP150') {
-        return ['NIFTY50', 'NIFTY_SMALLCAP250', 'IIND'];
+        return ['NIFTY50', 'NIFTY_SMALLCAP250', 'MSCI_INDIA_SC'];
       }
       if (asset.id === 'NIFTY_SMALLCAP250') {
-        return ['MSCI_INDIA_SC', 'SMIN', 'NIFTY50'];
+        return ['MSCI_INDIA_SC', 'NIFTY_MIDCAP150', 'NIFTY50'];
       }
       return ['SP500', 'NIFTY50', 'ASX200', 'INCO'].filter((id) => id !== asset.id).slice(0, 3);
     }

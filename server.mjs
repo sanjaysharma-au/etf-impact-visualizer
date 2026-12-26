@@ -11,10 +11,15 @@ import {
 } from './src/data/marketHistory.js';
 import { normalizeYahooHoldingSymbol } from './src/data/etfHoldings.js';
 import {
+  MIDCAP150_PRE2019_MONTHLY,
+  MIDCAP150_PRE2019_WEEKLY,
+} from './src/data/midcap150History.js';
+import {
   alignMarketSeries,
   applyFitoOverlay,
   snapToMonthStart,
   snapToTradingWeekMonday,
+  spliceBackfillSeries,
 } from './src/engine/performance.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -257,7 +262,29 @@ async function handleHistoryApi(reqUrl, res) {
       }));
     }
     const fitoTaxRate = basis === 'fito' && FITO_ELIGIBLE_IDS.has(id) ? fitoRatePct / 100 : 0;
-    return fetchYahooSeries(getYahooSymbol(id), cfg, { useAdjClose, fitoTaxRate });
+    const basePromise = fetchYahooSeries(getYahooSymbol(id), cfg, { useAdjClose, fitoTaxRate });
+    if (
+      id === 'NIFTY_MIDCAP150' &&
+      (normalizedRange === 'MAX' || normalizedRange === '10Y' || normalizedRange === '7Y')
+    ) {
+      return basePromise.then((res) => {
+        if (normalizedRange === 'MAX') {
+          return {
+            ...res,
+            data: spliceBackfillSeries(res.data, MIDCAP150_PRE2019_MONTHLY),
+            rawData: spliceBackfillSeries(res.rawData, MIDCAP150_PRE2019_MONTHLY),
+          };
+        }
+        const daysBack = normalizedRange === '10Y' ? 3660 : 2565;
+        const minDate = new Date(Date.now() - daysBack * 86400 * 1000).toISOString().slice(0, 10);
+        return {
+          ...res,
+          data: spliceBackfillSeries(res.data, MIDCAP150_PRE2019_WEEKLY, { minDate }),
+          rawData: spliceBackfillSeries(res.rawData, MIDCAP150_PRE2019_WEEKLY, { minDate }),
+        };
+      });
+    }
+    return basePromise;
   });
   const [fxInrResult, fxAudResult, ...assetResults] = await Promise.allSettled([
     fetchYahooSeries(FX_YAHOO_SYMBOLS.usdInr, cfg, { useAdjClose: false }),

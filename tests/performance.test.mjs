@@ -13,6 +13,10 @@ import {
   getYahooSymbol,
 } from '../src/data/marketHistory.js';
 import {
+  MIDCAP150_PRE2019_MONTHLY,
+  MIDCAP150_PRE2019_WEEKLY,
+} from '../src/data/midcap150History.js';
+import {
   alignMarketSeries,
   applyFitoOverlay,
   calcAdrPremiumMetrics,
@@ -24,6 +28,7 @@ import {
   sliceDateRange,
   snapToMonthStart,
   snapToTradingWeekMonday,
+  spliceBackfillSeries,
 } from '../src/engine/performance.js';
 
 describe('FX rate conversion math', () => {
@@ -484,5 +489,55 @@ describe('ADR parity & premium metrics', () => {
     assert.equal(catalog.get('IBN').adrShareRatio, 2);
     assert.equal(catalog.get('RDY').adrShareRatio, 1);
     assert.equal(catalog.get('INFY_ADR').adrShareRatio, 1);
+  });
+});
+
+describe('Midcap 150 pre-2019 backfill & spliceBackfillSeries', () => {
+  it('provides clean ascending monthly (2005–2018) and weekly (2016–2019) backfill arrays', () => {
+    assert.equal(MIDCAP150_PRE2019_MONTHLY.length, 165);
+    assert.equal(MIDCAP150_PRE2019_MONTHLY[0].date, '2005-04-01');
+    assert.equal(MIDCAP150_PRE2019_MONTHLY.at(-1).date, '2018-12-01');
+    for (let i = 0; i < MIDCAP150_PRE2019_MONTHLY.length; i += 1) {
+      const p = MIDCAP150_PRE2019_MONTHLY[i];
+      assert.ok(Number.isFinite(p.price) && p.price > 0);
+      if (i > 0) assert.ok(p.date > MIDCAP150_PRE2019_MONTHLY[i - 1].date);
+    }
+
+    assert.ok(MIDCAP150_PRE2019_WEEKLY.length >= 140);
+    assert.ok(MIDCAP150_PRE2019_WEEKLY[0].date >= '2016-03-28' && MIDCAP150_PRE2019_WEEKLY[0].date <= '2016-04-10');
+    assert.ok(MIDCAP150_PRE2019_WEEKLY.at(-1).date.startsWith('2019-01'));
+    for (let i = 0; i < MIDCAP150_PRE2019_WEEKLY.length; i += 1) {
+      const p = MIDCAP150_PRE2019_WEEKLY[i];
+      assert.ok(Number.isFinite(p.price) && p.price > 0);
+      if (i > 0) assert.ok(p.date > MIDCAP150_PRE2019_WEEKLY[i - 1].date);
+    }
+  });
+
+  it('prepends backfill points strictly before live data and respects minDate', () => {
+    const live = [
+      { date: '2019-01-14', price: 6233 },
+      { date: '2019-01-21', price: 6300 },
+    ];
+    const backfill = [
+      { date: '2016-04-01', price: 4200 },
+      { date: '2017-01-02', price: 4800 },
+      { date: '2019-01-14', price: 9999 }, // must be dropped in favor of live
+      { date: '2019-01-28', price: 8888 }, // after live start — must be dropped
+    ];
+
+    const full = spliceBackfillSeries(live, backfill);
+    assert.deepEqual(full, [
+      { date: '2016-04-01', price: 4200 },
+      { date: '2017-01-02', price: 4800 },
+      { date: '2019-01-14', price: 6233 },
+      { date: '2019-01-21', price: 6300 },
+    ]);
+
+    const bounded = spliceBackfillSeries(live, backfill, { minDate: '2016-12-01' });
+    assert.deepEqual(bounded, [
+      { date: '2017-01-02', price: 4800 },
+      { date: '2019-01-14', price: 6233 },
+      { date: '2019-01-21', price: 6300 },
+    ]);
   });
 });
