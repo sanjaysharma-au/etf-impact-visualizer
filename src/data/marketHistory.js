@@ -162,6 +162,32 @@ const BENCHMARK_DEFS = [
     weeklyVol: 0.0135,
   },
   {
+    id: 'NIFTY_MIDCAP150',
+    symbol: 'NIFTYMIDCAP150',
+    displaySymbol: 'NIFTY Midcap 150',
+    name: 'NIFTY Midcap 150 Index',
+    category: 'index',
+    exchange: 'NSE',
+    sector: 'India Mid-Cap Index',
+    nativeCurrency: 'INR',
+    fundId: 'nifty_midcap150',
+    anchors: [11413.65, 11194.7, 11596.65, 14140.0, 17884.7, 21860.95, 19850.95, 21361.3, 21490.9, 23138.45, 22295.55],
+    weeklyVol: 0.0175,
+  },
+  {
+    id: 'NIFTY_SMALLCAP250',
+    symbol: 'NIFTYSMLCAP250',
+    displaySymbol: 'NIFTY Smallcap 250',
+    name: 'NIFTY Smallcap 250 Index',
+    category: 'index',
+    exchange: 'NSE',
+    sector: 'India Small-Cap Index',
+    nativeCurrency: 'INR',
+    fundId: 'nifty_smallcap250',
+    anchors: [9813.1, 8790.55, 9261.7, 11355.0, 15063.5, 17948.0, 15851.05, 17144.25, 15763.45, 17919.9, 17874.45],
+    weeklyVol: 0.0205,
+  },
+  {
     id: 'MSCI_INDIA_SC',
     symbol: 'MSCI_INDIA_SC',
     displaySymbol: 'MSCI India Small Cap',
@@ -679,8 +705,8 @@ export function buildAssetCatalog(fundStates) {
 
   for (const [list, fundId, ticker] of [
     [NIFTY_NEXT50_STOCKS, 'nifty_next50', 'NEXT 50'],
-    [NIFTY_MIDCAP150_STOCKS, 'nifty_midcap150', 'MIDCAP 150'],
-    [NIFTY_SMALLCAP250_STOCKS, 'nifty_smallcap250', 'SMALLCAP 250'],
+    [fundStates?.nifty_midcap150?.stocks || NIFTY_MIDCAP150_STOCKS, 'nifty_midcap150', 'MIDCAP 150'],
+    [fundStates?.nifty_smallcap250?.stocks || NIFTY_SMALLCAP250_STOCKS, 'nifty_smallcap250', 'SMALLCAP 250'],
   ]) {
     for (const s of list) {
       if (!s.symbol || s.symbol.startsWith('OTHER_')) continue;
@@ -793,6 +819,8 @@ export const QUICK_BENCHMARK_IDS = ['SP500', 'NIFTY50', 'NASDAQ100', 'ASX200', '
 export const QUICK_INDEX_IDS = [
   'SP500',
   'NIFTY50',
+  'NIFTY_MIDCAP150',
+  'NIFTY_SMALLCAP250',
   'NASDAQ100',
   'ASX200',
   'MSCI_INDIA_SC',
@@ -832,6 +860,8 @@ export const MSCI_INDEX_MAP = {
 const YAHOO_SYMBOL_MAP = {
   SP500: '^GSPC',
   NIFTY50: '^NSEI',
+  NIFTY_MIDCAP150: 'NIFTYMIDCAP150.NS',
+  NIFTY_SMALLCAP250: 'NIFTYSMLCAP250.NS',
   NASDAQ100: '^NDX',
   ASX200: '^AXJO',
   SOL_INDIA_QUAL: 'DE000SLA7YW2.SG',

@@ -368,7 +368,7 @@ export const PORTFOLIO_FUNDS = [
     color: '#0284c7',
     kind: 'index',
     snapshotNote: NIFTY_MIDCAP150_SNAPSHOT_LABEL,
-    getHoldings: () => NIFTY_MIDCAP150_STOCKS,
+    getHoldings: (fundStates) => fundStates?.nifty_midcap150?.stocks || NIFTY_MIDCAP150_STOCKS,
   },
   {
     id: 'NIFTY_SMALLCAP250',
@@ -380,7 +380,7 @@ export const PORTFOLIO_FUNDS = [
     color: '#c2410c',
     kind: 'index',
     snapshotNote: NIFTY_SMALLCAP250_SNAPSHOT_LABEL,
-    getHoldings: () => NIFTY_SMALLCAP250_STOCKS,
+    getHoldings: (fundStates) => fundStates?.nifty_smallcap250?.stocks || NIFTY_SMALLCAP250_STOCKS,
   },
   {
     id: 'MSCI_INDIA_SC',

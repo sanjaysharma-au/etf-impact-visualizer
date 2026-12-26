@@ -47,7 +47,7 @@ const INDIA_MACRO_CONFIG = {
   benchmarkLabel: 'NIFTY 50',
   currencySymbol: '₹',
   currencyLocale: 'en-IN',
-  pulseOrder: ['NIFTY50', 'BANKNIFTY', 'MSCI_INDIA_SC', 'INDIAVIX', 'USDINR', 'BRENT'],
+  pulseOrder: ['NIFTY50', 'BANKNIFTY', 'NIFTY_MIDCAP150', 'NIFTY_SMALLCAP250', 'MSCI_INDIA_SC', 'INDIAVIX', 'USDINR', 'BRENT'],
   pulseFallback: MARKET_PULSE_FALLBACK,
   valuationSection: {
     title: 'NIFTY 50 Valuation & Earnings',
@@ -345,6 +345,7 @@ export function createMacroDashboardController({
   function renderPulse() {
     const cfg = getConfig();
     const liveTickers = getPulseEntry(cfg.id).tickers;
+    dom.pulseStrip.dataset.count = String(cfg.pulseOrder.length);
     dom.pulseStrip.innerHTML = cfg.pulseOrder
       .map((key) => {
         const meta = cfg.pulseFallback[key];

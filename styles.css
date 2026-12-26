@@ -150,6 +150,7 @@ body {
 
 .fund-switcher {
   background: #e6eaf0;
+  flex-wrap: wrap;
 }
 
 .fund-btn {
@@ -2511,8 +2512,12 @@ body {
 /* Live Pulse Strip */
 .pulse-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
+}
+
+.pulse-strip[data-count='8'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .pulse-card {

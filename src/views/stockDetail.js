@@ -139,9 +139,24 @@ export function createStockDetailController({
       if (asset.id === 'MSCI_INDIA_SC') {
         return ['SMIN', 'NIFTY50'];
       }
+      if (asset.id === 'NIFTY_MIDCAP150') {
+        return ['NIFTY50', 'NIFTY_SMALLCAP250', 'IIND'];
+      }
+      if (asset.id === 'NIFTY_SMALLCAP250') {
+        return ['MSCI_INDIA_SC', 'SMIN', 'NIFTY50'];
+      }
       return ['SP500', 'NIFTY50', 'ASX200', 'INCO'].filter((id) => id !== asset.id).slice(0, 3);
     }
-    const parentBench = activeFundId === 'inco' ? 'INCO' : 'NIFTY50';
+    const parentBench =
+      activeFundId === 'inco'
+        ? 'INCO'
+        : activeFundId === 'msci_india_sc'
+          ? 'MSCI_INDIA_SC'
+          : activeFundId === 'nifty_midcap150'
+            ? 'NIFTY_MIDCAP150'
+            : activeFundId === 'nifty_smallcap250'
+              ? 'NIFTY_SMALLCAP250'
+              : 'NIFTY50';
     if (asset.adrId) {
       return [asset.adrId, 'SP500', parentBench].filter(
         (id, idx, arr) => id !== asset.id && arr.indexOf(id) === idx
@@ -630,10 +645,14 @@ export function createStockDetailController({
     const fundStates = getFundStates?.() || {};
     const simMemberships = primarySeries.memberships.filter((mem) => Boolean(fundStates[mem.fundId]));
     const isFundConstituent = simMemberships.length > 0;
-    const isSimulatedFund =
-      primarySeries.id === 'NIFTY50' ||
-      primarySeries.id === 'INCO' ||
-      primarySeries.id === 'MSCI_INDIA_SC';
+    const SIMULATED_FUND_MAP = {
+      NIFTY50: 'nifty50',
+      INCO: 'inco',
+      MSCI_INDIA_SC: 'msci_india_sc',
+      NIFTY_MIDCAP150: 'nifty_midcap150',
+      NIFTY_SMALLCAP250: 'nifty_smallcap250',
+    };
+    const isSimulatedFund = Object.prototype.hasOwnProperty.call(SIMULATED_FUND_MAP, primarySeries.id);
     dom.simulateBtn.hidden = !(isFundConstituent || isSimulatedFund);
     if (isFundConstituent) {
       const targetMem =
@@ -642,12 +661,7 @@ export function createStockDetailController({
       dom.simulateBtn.dataset.fundId = targetMem.fundId;
     } else if (isSimulatedFund) {
       dom.simulateBtn.textContent = `Simulate ${primarySeries.displaySymbol} →`;
-      dom.simulateBtn.dataset.fundId =
-        primarySeries.id === 'INCO'
-          ? 'inco'
-          : primarySeries.id === 'MSCI_INDIA_SC'
-            ? 'msci_india_sc'
-            : 'nifty50';
+      dom.simulateBtn.dataset.fundId = SIMULATED_FUND_MAP[primarySeries.id];
     }
 
     // Price & period return in currently selected currency

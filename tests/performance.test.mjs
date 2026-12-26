@@ -369,7 +369,16 @@ describe('Live market series alignment & Yahoo ticker mapping', () => {
   it('maps indexes, ETFs, global stocks, NSE stocks, and TATAMOTORS correctly', () => {
     assert.equal(getYahooSymbol('SP500'), '^GSPC');
     assert.equal(getYahooSymbol('NIFTY50'), '^NSEI');
+    assert.equal(getYahooSymbol('NIFTY_MIDCAP150'), 'NIFTYMIDCAP150.NS');
+    assert.equal(getYahooSymbol('NIFTY_SMALLCAP250'), 'NIFTYSMLCAP250.NS');
     assert.equal(getYahooSymbol('NASDAQ100'), '^NDX');
+    const cat = buildAssetCatalog(null);
+    for (const id of ['NIFTY_MIDCAP150', 'NIFTY_SMALLCAP250']) {
+      const idx = cat.get(id);
+      assert.ok(idx, `Missing index ${id} in catalog`);
+      assert.equal(idx.category, 'index');
+      assert.equal(idx.nativeCurrency, 'INR');
+    }
     assert.equal(getYahooSymbol('ASX200'), '^AXJO');
     assert.equal(getYahooSymbol('INCO'), 'INCO');
     assert.equal(getYahooSymbol('INDA'), 'INDA');

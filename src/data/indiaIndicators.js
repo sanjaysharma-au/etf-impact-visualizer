@@ -15,6 +15,8 @@
 export const MARKET_PULSE_FALLBACK = {
   NIFTY50: { label: 'NIFTY 50', price: 25660.25, change1dPct: 0.0, change1mPct: 0.0, prefix: '', suffix: '', decimals: 2 },
   BANKNIFTY: { label: 'BANK NIFTY', price: 62906.95, change1dPct: 0.0, change1mPct: 0.0, prefix: '', suffix: '', decimals: 2 },
+  NIFTY_MIDCAP150: { label: 'MIDCAP 150', price: 22295.55, change1dPct: 0.0, change1mPct: 0.0, prefix: '', suffix: '', decimals: 2 },
+  NIFTY_SMALLCAP250: { label: 'SMALLCAP 250', price: 17874.45, change1dPct: 0.0, change1mPct: 0.0, prefix: '', suffix: '', decimals: 2 },
   MSCI_INDIA_SC: { label: 'MSCI INDIA SC', price: 3779.54, change1dPct: 0.0, change1mPct: 0.0, prefix: '', suffix: '', decimals: 2 },
   INDIAVIX: { label: 'INDIA VIX', price: 13.61, change1dPct: 0.0, change1mPct: 0.0, prefix: '', suffix: '', decimals: 2 },
   USDINR: { label: 'USD / INR', price: 92.36, change1dPct: 0.0, change1mPct: 0.0, prefix: '₹', suffix: '', decimals: 2 },
@@ -698,7 +700,7 @@ export const INDIA_PEER_PE_CHARTS = [
       { label: 'Mar 26', pe: 28.2, level: 20993 },
       { label: 'Jun 26', pe: 28.9, level: 21145 },
       { label: 'Sep 26', pe: 26.9, level: 21298 },
-      { label: 'Dec 26', pe: 27.7, level: 21450 },
+      { label: 'Dec 26', pe: 27.7, level: 22295.55 },
     ],
   },
   {
@@ -754,7 +756,7 @@ export const INDIA_PEER_PE_CHARTS = [
       { label: 'Mar 26', pe: 31.3, level: 17260 },
       { label: 'Jun 26', pe: 33.9, level: 17400 },
       { label: 'Sep 26', pe: 31.9, level: 17540 },
-      { label: 'Dec 26', pe: 32.3, level: 17680 },
+      { label: 'Dec 26', pe: 32.3, level: 17874.45 },
     ],
   },
   {

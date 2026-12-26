@@ -78,6 +78,8 @@ function getFmt() {
 function getFundAssetId(fundId) {
   if (fundId === 'inco') return 'INCO';
   if (fundId === 'msci_india_sc') return 'MSCI_INDIA_SC';
+  if (fundId === 'nifty_midcap150') return 'NIFTY_MIDCAP150';
+  if (fundId === 'nifty_smallcap250') return 'NIFTY_SMALLCAP250';
   return 'NIFTY50';
 }
 

@@ -96,8 +96,9 @@ describe('NIFTY 50 valuation & implied P/E calculator', () => {
   });
 
   it('includes valid 5Y P/E history for MSCI India Small Cap, SMIN, Midcap 150, Smallcap 250, and INCO', () => {
-    assert.ok(MARKET_PULSE_FALLBACK.MSCI_INDIA_SC);
-    assert.ok(MARKET_PULSE_FALLBACK.MSCI_INDIA_SC.price > 0);
+    assert.ok(MARKET_PULSE_FALLBACK.MSCI_INDIA_SC?.price > 0);
+    assert.ok(MARKET_PULSE_FALLBACK.NIFTY_MIDCAP150?.price > 0);
+    assert.ok(MARKET_PULSE_FALLBACK.NIFTY_SMALLCAP250?.price > 0);
     assert.equal(INDIA_PEER_PE_CHARTS.length, 5);
     const ids = new Set(INDIA_PEER_PE_CHARTS.map((c) => c.id));
     for (const id of ['msci_india_sc', 'smin', 'midcap150', 'smallcap250', 'inco']) {

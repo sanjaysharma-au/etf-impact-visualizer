@@ -63,9 +63,9 @@ describe('INCO ETF dataset integrity', () => {
 });
 
 describe('Fund registry and formatters', () => {
-  it('exposes NIFTY 50, INCO, and MSCI India Small Cap with valid defaults', () => {
+  it('exposes NIFTY 50, INCO, MSCI India Small Cap, Midcap 150, and Smallcap 250 with valid defaults', () => {
     const ids = FUNDS.map((f) => f.id);
-    assert.deepEqual(ids, ['nifty50', 'inco', 'msci_india_sc']);
+    assert.deepEqual(ids, ['nifty50', 'inco', 'msci_india_sc', 'nifty_midcap150', 'nifty_smallcap250']);
     for (const fund of FUNDS) {
       const symbols = new Set(fund.stocks.map((s) => s.symbol));
       assert.ok(symbols.has(fund.defaultSelected), `${fund.id} missing defaultSelected`);
@@ -90,6 +90,29 @@ describe('Fund registry and formatters', () => {
     const fmt = createFundFormatters(msci);
     assert.equal(fmt.formatValue(3779.54), '3,779.54');
     assert.equal(fmt.formatSens(0.5265), '0.527 pts');
+  });
+
+  it('configures NIFTY Midcap 150 and Smallcap 250 with valid constituents, presets, and formatters', () => {
+    for (const [id, expectedCount, expectedLevel] of [
+      ['nifty_midcap150', 150, '22,295.55'],
+      ['nifty_smallcap250', 250, '17,874.45'],
+    ]) {
+      const fund = getFundById(id);
+      assert.equal(fund.stocks.length, expectedCount);
+      const symbols = new Set(fund.stocks.map((s) => s.symbol));
+      assert.equal(symbols.size, expectedCount);
+      const total = getTotalWeight(fund.stocks);
+      assert.ok(Math.abs(total - 100) < 0.01, `${id} expected weight sum 100, got ${total}`);
+      for (const preset of fund.presets) {
+        if (preset.moves) {
+          for (const sym of Object.keys(preset.moves)) {
+            assert.ok(symbols.has(sym), `${id} preset ${preset.id} references unknown symbol ${sym}`);
+          }
+        }
+      }
+      const fmt = createFundFormatters(fund);
+      assert.equal(fmt.formatValue(fund.defaultLevel), expectedLevel);
+    }
   });
 
   it('formats USD deltas and sensitivities cleanly for INCO', () => {
