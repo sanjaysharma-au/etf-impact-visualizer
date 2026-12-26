@@ -210,6 +210,39 @@ test('buildPdfReportMeta generates Retirement Calculator metadata', () => {
   assert.equal(map['Planning Horizon'], 'Age 45 → Retire 60 → Plan to 90');
 });
 
+test('buildPdfReportMeta generates Net Worth Calculator metadata', () => {
+  const meta = buildPdfReportMeta(
+    {
+      route: 'networth',
+      networth: {
+        valueMode: 'real',
+        inputs: {
+          currentAge: 45,
+          retireAge: 65,
+          projectToAge: 80,
+          salary: 150000,
+          superBalance: 140000,
+          sgRatePct: 12,
+          salarySacrifice: 14000,
+          homeValue: 720000,
+          surplusStrategy: 'offset_then_invest',
+          debt2Strategy: 'at_term',
+          debtTermYears: 28,
+        },
+      },
+    },
+    FIXED_DATE
+  );
+
+  assert.equal(meta.badge, 'NET WORTH PROJECTION');
+  assert.match(meta.title, /Age 45 → Retire 65/);
+  assert.match(meta.filename, /^NetWorth_Age45_Retire65_real_\d{4}-\d{2}-\d{2}$/);
+  const map = Object.fromEntries(meta.metaItems.map((i) => [i.label, i.value]));
+  assert.equal(map['Planning Horizon'], 'Age 45 → Retire 65 → Age 80');
+  assert.equal(map['Surplus Strategy'], 'Fill Offset First, then Savings');
+  assert.equal(map['Debt 2 Strategy'], 'Pay at 28-Yr Term');
+});
+
 test('renderPdfReportHeaderHtml escapes HTML safely and emits expected structure', () => {
   const html = renderPdfReportHeaderHtml({
     badge: 'TEST <BADGE>',

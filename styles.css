@@ -3441,6 +3441,40 @@ body {
   display: none;
 }
 
+/* Annual Net Worth Calculator */
+.nw-top-filter-bar {
+  align-items: center;
+}
+
+.nw-retire-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.nw-flex-slider {
+  width: 150px;
+  margin: 0;
+}
+
+.nw-select {
+  width: 100%;
+}
+
+.nw-formula-banner {
+  grid-column: 1 / -1;
+}
+
+.nw-flex-table tbody tr {
+  cursor: pointer;
+}
+
 @media print {
   @page {
     size: landscape;
@@ -3794,6 +3828,36 @@ body {
   #retirementView .table-wrap .data-table th,
   #retirementView .table-wrap .data-table td {
     padding: 4px 5px !important;
+  }
+
+  /* 7. Annual Net Worth Calculator */
+  #netWorthView .retire-controls-panel {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    padding: 10px !important;
+  }
+
+  #netWorthView .retire-field-hint {
+    display: none !important;
+  }
+
+  #netWorthView .retire-controls-panel input.text-input,
+  #netWorthView .retire-controls-panel select.select-input {
+    border: none !important;
+    background: transparent !important;
+    padding: 1px 0 !important;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  #netWorthView .table-wrap .data-table {
+    font-size: 9.8px !important;
+  }
+
+  #netWorthView .table-wrap .data-table th,
+  #netWorthView .table-wrap .data-table td {
+    padding: 4px 4px !important;
   }
 
   .footer {

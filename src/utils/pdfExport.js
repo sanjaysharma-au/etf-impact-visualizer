@@ -163,6 +163,59 @@ export function buildPdfReportMeta(context = {}, now = new Date()) {
     };
   }
 
+  if (route === 'networth') {
+    const nw = context.networth || {};
+    const inp = nw.inputs || {};
+    const valueMode = nw.valueMode === 'nominal' ? 'nominal' : 'real';
+    const valueModeLabel = valueMode === 'nominal' ? 'Future Nominal' : "Today's Money (Real)";
+    const horizon =
+      inp.currentAge != null && inp.retireAge != null && inp.projectToAge != null
+        ? `Age ${inp.currentAge} → Retire ${inp.retireAge} → Age ${inp.projectToAge}`
+        : '—';
+    const surplusLabels = {
+      invest_all: '100% Annual Savings → Savings',
+      offset_then_invest: 'Fill Offset First, then Savings',
+      split_50_50: 'Split 50% Offset / 50% Savings',
+    };
+    const debt2Labels = {
+      at_term: `Pay at ${inp.debtTermYears ?? 28}-Yr Term`,
+      early_slices: 'Early 5% Slice Buybacks',
+      at_retirement: `Clear at Retire Age (${inp.retireAge ?? 65})`,
+    };
+
+    const metaItems = [
+      { label: 'Planning Horizon', value: horizon },
+      { label: 'Display Mode', value: valueModeLabel },
+      {
+        label: 'Salary & Super',
+        value: `A$${Number(inp.salary ?? 0).toLocaleString('en-AU')} · Super A$${Number(inp.superBalance ?? 0).toLocaleString('en-AU')} (${inp.sgRatePct ?? 12}% SG + A$${Number(inp.salarySacrifice ?? 0).toLocaleString('en-AU')})`,
+      },
+      {
+        label: 'Surplus Strategy',
+        value: surplusLabels[inp.surplusStrategy] || inp.surplusStrategy || 'Offset First',
+      },
+      {
+        label: 'Debt 2 Strategy',
+        value: debt2Labels[inp.debt2Strategy] || inp.debt2Strategy || 'Pay at Term',
+      },
+    ];
+    if (inp.annualSavingsOverride != null && String(inp.annualSavingsOverride).trim() !== '') {
+      metaItems.push({
+        label: 'Annual Savings',
+        value: `A$${Number(inp.annualSavingsOverride).toLocaleString('en-AU')}/yr (Manual Override)`,
+      });
+    }
+
+    return {
+      badge: 'NET WORTH PROJECTION',
+      title: `Annual Net Worth Calculator — Age ${inp.currentAge ?? 45} → Retire ${inp.retireAge ?? 65}`,
+      subtitle: `${valueModeLabel} · Salary A$${Number(inp.salary ?? 0).toLocaleString('en-AU')} · House A$${Number(inp.homeValue ?? 0).toLocaleString('en-AU')}`,
+      filename: `NetWorth_Age${inp.currentAge ?? 45}_Retire${inp.retireAge ?? 65}_${valueMode}_${isoDate}`,
+      exportedAt: display,
+      metaItems,
+    };
+  }
+
   if (route === 'retirement') {
     const r = context.retirement || {};
     const isAus = r.country === 'aus';

@@ -24,6 +24,7 @@ import {
 import { createStockDetailController } from './views/stockDetail.js';
 import { createMacroDashboardController } from './views/macroDashboard.js';
 import { createRetirementViewController } from './views/retirementView.js';
+import { createNetWorthViewController } from './views/netWorthView.js';
 import { createOverlapViewController } from './views/overlapView.js';
 import { createPdfExporter } from './utils/pdfExport.js';
 
@@ -95,6 +96,7 @@ const els = {
   compareFundBtn: document.getElementById('compareFundBtn'),
   macroNavSwitcher: document.getElementById('macroNavSwitcher'),
   openRetirementBtn: document.getElementById('openRetirementBtn'),
+  openNetWorthBtn: document.getElementById('openNetWorthBtn'),
   openDataModalBtn: document.getElementById('openDataModalBtn'),
   exportPdfBtn: document.getElementById('exportPdfBtn'),
   pdfReportHeader: document.getElementById('pdfReportHeader'),
@@ -113,6 +115,7 @@ const els = {
   stockDetailView: document.getElementById('stockDetailView'),
   macroDashboardView: document.getElementById('macroDashboardView'),
   retirementView: document.getElementById('retirementView'),
+  netWorthView: document.getElementById('netWorthView'),
   footerNote: document.getElementById('footerNote'),
 
   // Single-stock controls
@@ -998,6 +1001,12 @@ const retirementView = createRetirementViewController({
   onHoverTooltip: handleTooltip,
 });
 
+const netWorthView = createNetWorthViewController({
+  rootEl: els.netWorthView,
+  onBack: () => navigateHome(),
+  onHoverTooltip: handleTooltip,
+});
+
 const overlapView = createOverlapViewController({
   rootEl: els.overlapView,
   getFundStates: () => state.fundStates,
@@ -1042,6 +1051,7 @@ function buildCurrentPdfContext() {
     stock: stockDetail.getExportContext(),
     macro: macroDashboard.getExportContext(),
     retirement: retirementView.getExportContext(),
+    networth: netWorthView.getExportContext(),
   };
 }
 
@@ -1058,6 +1068,18 @@ const pdfExporter = createPdfExporter({
     }
   },
 });
+
+function navigateToNetWorth({ pushHash = true } = {}) {
+  handleTooltip(null, null);
+  state.route = 'networth';
+  const targetHash = '#/networth';
+  if (pushHash && window.location.hash !== targetHash) {
+    window.location.hash = targetHash;
+  }
+  netWorthView.open();
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 function navigateToRetirement(country = state.retireCountry, { pushHash = true } = {}) {
   const valid = country === 'aus' ? 'aus' : 'india';
@@ -1122,6 +1144,10 @@ function syncRouteFromHash() {
     render();
     return;
   }
+  if (/^#\/networth(?:[/?#]|$)/i.test(hash)) {
+    navigateToNetWorth({ pushHash: false });
+    return;
+  }
   const retireMatch = hash.match(/^#\/retirement(?:\/(india|aus))?(?:[/?#]|$)/i);
   if (retireMatch) {
     const c = (retireMatch[1] || state.retireCountry || 'india').toLowerCase();
@@ -1161,7 +1187,8 @@ function render() {
   const isStockRoute = state.route === 'stock';
   const isMacroRoute = state.route === 'macro';
   const isRetireRoute = state.route === 'retirement';
-  const isHomeRoute = !isStockRoute && !isMacroRoute && !isRetireRoute;
+  const isNetWorthRoute = state.route === 'networth';
+  const isHomeRoute = !isStockRoute && !isMacroRoute && !isRetireRoute && !isNetWorthRoute;
   const isSingle = state.mode === 'single';
   const isScenario = state.mode === 'scenario';
   const isOverlap = state.mode === 'overlap';
@@ -1173,8 +1200,10 @@ function render() {
   els.stockDetailView.hidden = !isStockRoute;
   els.macroDashboardView.hidden = !isMacroRoute;
   els.retirementView.hidden = !isRetireRoute;
+  els.netWorthView.hidden = !isNetWorthRoute;
   els.compareFundBtn.hidden = isStockRoute && state.detailSymbol === getFundAssetId(fund.id);
   els.openRetirementBtn.classList.toggle('is-active', isRetireRoute);
+  els.openNetWorthBtn?.classList.toggle('is-active', isNetWorthRoute);
 
   els.macroNavSwitcher.querySelectorAll('[data-macro-country]').forEach((btn) => {
     const active = isMacroRoute && btn.getAttribute('data-macro-country') === state.macroCountry;
@@ -1192,7 +1221,10 @@ function render() {
   updateBadges();
   updateResetVisibility();
 
-  if (isRetireRoute) {
+  if (isNetWorthRoute) {
+    els.footerNote.textContent =
+      'Annual Net Worth Calculator using FY 2026–27 Australian Stage 3 tax brackets + 2% Medicare Levy, 12% SG super ($32,500 concessional cap, 15% contributions tax), and Preservation Age 60 lock-in. Estimates only — not financial advice.';
+  } else if (isRetireRoute) {
     els.footerNote.textContent =
       'Educational planning tool using FY 2026–27 statutory baselines (Australia: 12% SG, A$32,500 concessional cap, Preservation Age 60, Age Pension assets test from 67; India: EPF 8.25%, PPF 7.1% / ₹1.5L cap, NPS 60/40 & pre-60 20/80 annuity rules). Returns, taxes, and pension thresholds are simplified estimates — not financial advice.';
   } else if (isMacroRoute) {
@@ -1220,7 +1252,12 @@ function switchFund(nextFundId) {
   const changed = nextFundId !== state.activeFundId;
   state.activeFundId = nextFundId;
   handleTooltip(null, null);
-  if (state.route === 'stock' || state.route === 'macro' || state.route === 'retirement') {
+  if (
+    state.route === 'stock' ||
+    state.route === 'macro' ||
+    state.route === 'retirement' ||
+    state.route === 'networth'
+  ) {
     state.route = 'home';
     if (window.location.hash && window.location.hash !== '#/') {
       window.location.hash = '#/';
@@ -1272,6 +1309,12 @@ function bindEvents() {
   els.openRetirementBtn.addEventListener('click', () => {
     if (state.route === 'retirement') navigateHome();
     else navigateToRetirement(state.retireCountry);
+  });
+
+  // Open Annual Net Worth Calculator
+  els.openNetWorthBtn?.addEventListener('click', () => {
+    if (state.route === 'networth') navigateHome();
+    else navigateToNetWorth();
   });
 
   // Browser back/forward hash routing

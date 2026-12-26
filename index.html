@@ -55,6 +55,9 @@
           <button id="openRetirementBtn" class="btn btn-secondary retire-nav-btn" type="button" title="India & Australia Retirement Calculator">
             Retirement
           </button>
+          <button id="openNetWorthBtn" class="btn btn-secondary retire-nav-btn" type="button" title="Annual Net Worth Calculator">
+            Net Worth
+          </button>
 
           <button id="openDataModalBtn" class="btn btn-secondary" type="button">
             Edit Data / CSV
@@ -871,6 +874,104 @@
                 <table class="data-table">
                   <thead id="retireTableHead"></thead>
                   <tbody id="retireTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+        </div>
+      </main>
+
+      <!-- Main Workspace: ANNUAL NET WORTH CALCULATOR -->
+      <main id="netWorthView" class="retirement-view networth-view" hidden>
+        <div class="stock-nav-bar no-print">
+          <div class="stock-nav-left">
+            <button id="nwBackBtn" class="btn btn-secondary compact" type="button">
+              ← Back to Simulator
+            </button>
+            <div class="india-title-group">
+              <h2 class="india-page-title">Annual Net Worth Calculator</h2>
+              <span class="india-page-sub">Salary &amp; Tax → Calculated Savings · Super (12% SG + Sacrifice) · House + Dual Debt (28 yrs) + 5.5-yr Loan · Flexible Retire 55–75</span>
+            </div>
+          </div>
+          <div class="stock-nav-right">
+            <div id="nwValueModeSwitcher" class="mini-tabs" role="group" aria-label="Display dollars mode"></div>
+          </div>
+        </div>
+
+        <div class="india-filter-bar nw-top-filter-bar no-print">
+          <div class="nw-retire-bar">
+            <span class="field-label">Flexible Retire Age</span>
+            <input id="nwRetireSlider" class="range-slider nw-flex-slider" type="range" min="55" max="75" step="1" value="65" aria-label="Flexible retirement age" />
+            <strong id="nwRetireAgeBadge" class="table-currency-badge tabular">Age 65</strong>
+            <div id="nwRetireChips" class="mini-tabs" role="group" aria-label="Quick retirement ages"></div>
+          </div>
+          <div id="nwPresets" class="retire-presets"></div>
+        </div>
+
+        <div class="workspace-grid">
+          <aside id="nwControlsPanel" class="panel control-panel retire-controls-panel"></aside>
+
+          <section class="stage">
+            <div id="nwKpiGrid" class="kpi-grid"></div>
+            <div id="nwInsightsBox" class="retire-insights-grid"></div>
+
+            <article class="panel chart-panel">
+              <div class="panel-header wrap">
+                <div>
+                  <h2 id="nwTrajectoryTitle">Annual Net Worth Trajectory</h2>
+                  <p id="nwTrajectorySub" class="panel-sub"></p>
+                </div>
+              </div>
+              <div id="nwTrajectoryChart" class="chart-container"></div>
+            </article>
+
+            <article class="panel chart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Annual Cash Flow &amp; Calculated Savings</h2>
+                  <p id="nwCashflowSub" class="panel-sub"></p>
+                </div>
+              </div>
+              <div id="nwCashflowChart" class="chart-container"></div>
+            </article>
+
+            <article class="panel explorer-panel">
+              <div class="panel-header wrap">
+                <div>
+                  <h2>Flexible Retirement Age Comparison (55 – 75)</h2>
+                  <p class="panel-sub">Click any row to switch your target retirement age immediately</p>
+                </div>
+              </div>
+              <div class="table-wrap comparison-table-wrap">
+                <table class="data-table nw-flex-table">
+                  <thead>
+                    <tr>
+                      <th>Retire Age</th>
+                      <th class="num">Years Left</th>
+                      <th class="num">NW at Retire</th>
+                      <th class="num">Super at Retire</th>
+                      <th class="num">NW at Age 75+</th>
+                      <th class="num">Debt-Free</th>
+                      <th class="num">Pre-60 Bridge</th>
+                    </tr>
+                  </thead>
+                  <tbody id="nwFlexRetireBody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="panel explorer-panel">
+              <div class="panel-header wrap">
+                <div>
+                  <h2>Year-by-Year Net Worth Breakdown</h2>
+                  <p class="panel-sub">Complete annual balance sheet showing assets, all 3 debts, calculated savings, and YoY growth</p>
+                </div>
+                <span id="nwTableModeBadge" class="table-currency-badge">Actual Dollars (Nominal)</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead id="nwTableHead"></thead>
+                  <tbody id="nwTableBody"></tbody>
                 </table>
               </div>
             </article>
