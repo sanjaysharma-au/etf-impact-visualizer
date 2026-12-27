@@ -177,10 +177,21 @@ export function buildPdfReportMeta(context = {}, now = new Date()) {
       offset_then_invest: 'Fill Offset First, then Savings',
       split_50_50: 'Split 50% Offset / 50% Savings',
     };
+    const debt1Labels = {
+      at_term: `Normal Repayments (${inp.debtTermYears ?? 28}-Yr Term)`,
+      at_retirement: `Pay Off 100% at Retire Age (${inp.retireAge ?? 65})`,
+      at_super_access: 'Pay Off 100% at Super Access Age (65)',
+    };
+    const debt2Every = inp.debt2SliceEveryYears ?? 2;
+    const debt2YrSuffix = debt2Every === 1 ? '' : 's';
     const debt2Labels = {
       at_term: `Pay at ${inp.debtTermYears ?? 28}-Yr Term`,
       early_slices: 'Early 5% Slice Buybacks',
       at_retirement: `Clear at Retire Age (${inp.retireAge ?? 65})`,
+      at_super_access: 'Pay 100% at Super Access Age (65)',
+      slices_from_retirement: `5% Slice Every ${debt2Every} Yr${debt2YrSuffix} from Retire Age (${inp.retireAge ?? 65})`,
+      slices_from_super_access: `5% Slice Every ${debt2Every} Yr${debt2YrSuffix} from Super Access Age (65)`,
+      slices_from_custom_age: `5% Slice Every ${debt2Every} Yr${debt2YrSuffix} from Age ${inp.debt2SliceStartAge ?? 46}`,
     };
 
     const metaItems = [
@@ -193,6 +204,10 @@ export function buildPdfReportMeta(context = {}, now = new Date()) {
       {
         label: 'Surplus Strategy',
         value: surplusLabels[inp.surplusStrategy] || inp.surplusStrategy || 'Offset First',
+      },
+      {
+        label: 'Debt 1 Strategy',
+        value: debt1Labels[inp.debt1Strategy] || debt1Labels.at_term,
       },
       {
         label: 'Debt 2 Strategy',

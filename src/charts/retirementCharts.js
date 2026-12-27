@@ -282,13 +282,17 @@ export function renderWealthTrajectoryChart(container, opts) {
           : '';
       const pensionNote = buildAgePensionTooltipNote(row, { agePensionInfo, formatMoney });
       const debt2Note = buildDebt2BuybackTooltipNote(row, { valueMode, formatMoney });
+      const taperRow =
+        Number.isFinite(row.superReturnPct) && Number.isFinite(row.outsideReturnPct)
+          ? `<div class="tt-row tt-muted"><span>Tapered Return</span><span>Super ${row.superReturnPct.toFixed(2)}% · Out ${row.outsideReturnPct.toFixed(2)}%</span></div>`
+          : '';
 
       onHoverTooltip(
         ev,
         `<div class="tt-title">Age ${row.age} <span class="tt-sub">${escapeHtml(row.phase)}</span></div>
          ${bucketRows}
          <div class="tt-row tt-muted"><span><strong>${customTotalKey === 'netWorth' ? 'Net Worth' : 'Investable Corpus'}</strong></span><strong>${escapeHtml(formatMoney(row[totalKey]))}</strong></div>
-         ${equityRow}${debtRow}${expRow}${pensionRow}${debt2Note}${pensionNote}`
+         ${equityRow}${debtRow}${expRow}${pensionRow}${taperRow}${debt2Note}${pensionNote}`
       );
     });
     hit.addEventListener('pointerleave', () => {

@@ -248,7 +248,6 @@ export function createRetirementViewController({
             ${numField('salary', 'Gross Salary (A$/yr)', inp.salary, { step: 5000 })}
             ${numField('salaryGrowthPct', 'Salary Growth (%)', inp.salaryGrowthPct, { step: 0.25, max: 15 })}
           </div>
-          ${numField('postRetireReturnPct', 'Post-Retire Return (% p.a.)', inp.postRetireReturnPct, { step: 0.25, max: 14, hint: 'Super pension phase earnings are tax-free' })}
         </section>
 
         <section class="retire-section-card">
@@ -261,8 +260,10 @@ export function createRetirementViewController({
             ${numField('sgRatePct', 'Employer SG (%)', inp.sgRatePct, { step: 0.5, max: 25 })}
             ${numField('salarySacrifice', 'Salary Sacrifice (A$/yr)', inp.salarySacrifice, { step: 1000 })}
             ${numField('afterTaxSuper', 'After-Tax Contrib. (A$)', inp.afterTaxSuper, { step: 1000 })}
+            ${numField('superReturnPct', 'Return Today (% p.a.)', inp.superReturnPct, { step: 0.25, max: 18 })}
+            ${numField('superEndReturnPct', `Return @ Age ${inp.lifeExpectancy} (%)`, inp.superEndReturnPct, { step: 0.25, max: 18 })}
           </div>
-          ${numField('superReturnPct', 'Accum. Return (% p.a.)', inp.superReturnPct, { step: 0.25, max: 18, hint: '15% tax applied to concessional contributions' })}
+          <div id="ausSuperTaperHint" class="retire-field-hint"></div>
           <div id="ausCapMeter" class="cap-meter-box"></div>
         </section>
 
@@ -274,8 +275,10 @@ export function createRetirementViewController({
           <div class="retire-field-grid cols-2">
             ${numField('outsideBalance', 'Current Balance (A$)', inp.outsideBalance, { step: 10000 })}
             ${numField('outsideContrib', 'Annual Saving (A$/yr)', inp.outsideContrib, { step: 2000 })}
+            ${numField('outsideReturnPct', 'Return Today (% p.a.)', inp.outsideReturnPct, { step: 0.25, max: 18 })}
+            ${numField('outsideEndReturnPct', `Return @ Age ${inp.lifeExpectancy} (%)`, inp.outsideEndReturnPct, { step: 0.25, max: 18 })}
           </div>
-          ${numField('outsideReturnPct', 'Exp. Return (% p.a.)', inp.outsideReturnPct, { step: 0.25, max: 18, hint: 'Used first if retiring before Preservation Age 60' })}
+          <div id="ausOutsideTaperHint" class="retire-field-hint"></div>
         </section>
 
         <section class="retire-section-card">
@@ -488,6 +491,20 @@ export function createRetirementViewController({
 
     // Country-Specific Insights & Statutory Checks
     if (isAus) {
+      for (const key of ['superEndReturnPct', 'outsideEndReturnPct']) {
+        const inpEl = dom.controlsPanel.querySelector(`[data-ret-key="${key}"]`);
+        const lblEl = inpEl?.closest('.retire-field')?.querySelector('.retire-field-label');
+        if (lblEl) lblEl.textContent = `Return @ Age ${inputs.lifeExpectancy} (%)`;
+      }
+      const superHint = dom.controlsPanel.querySelector('#ausSuperTaperHint');
+      if (superHint) {
+        superHint.textContent = `Tapers linearly ${inputs.superReturnPct}% → ${inputs.superEndReturnPct}% (Age ${inputs.currentAge}–${inputs.lifeExpectancy}) · 15% tax on concessional contrib.`;
+      }
+      const outsideHint = dom.controlsPanel.querySelector('#ausOutsideTaperHint');
+      if (outsideHint) {
+        outsideHint.textContent = `Tapers linearly ${inputs.outsideReturnPct}% → ${inputs.outsideEndReturnPct}% (Age ${inputs.currentAge}–${inputs.lifeExpectancy}) · used first pre-60.`;
+      }
+
       const mortBox = dom.controlsPanel.querySelector('#ausMortgageSummary');
       if (mortBox) {
         const d2Today = inputs.homeValue * (inputs.sharedEquityPct / 100);

@@ -6,7 +6,14 @@
  * Preservation Age 60 lock-in, and flexible retirement age (55–75).
  */
 
-import { AUS_RULES, calcAnnualMortgageStep, formatAudCompact } from './retirement.js';
+import {
+  AUS_RULES,
+  calcAnnualMortgageStep,
+  calcTaperedReturnPct,
+  formatAudCompact,
+} from './retirement.js';
+
+export const SUPER_ACCESS_AGE = 65;
 
 export const NET_WORTH_DEFAULTS = {
   currentAge: 45,
@@ -17,7 +24,8 @@ export const NET_WORTH_DEFAULTS = {
   salaryGrowthPct: 3.0,
   sgRatePct: AUS_RULES.sgRatePct,
   salarySacrifice: 14000,
-  superReturnPct: 7.5,
+  superReturnPct: 12.0,
+  superEndReturnPct: 6.0,
   monthlyExpenses: 3333,
   homeRepaymentWeekly: 670,
   otherLoanWeekly: 135,
@@ -31,12 +39,15 @@ export const NET_WORTH_DEFAULTS = {
   debtTermYears: 28,
   investBalance: 0,
   offsetBalance: 30000,
-  investReturnPct: 7.0,
-  postRetireReturnPct: 6.0,
+  investReturnPct: 12.0,
+  investEndReturnPct: 6.0,
   inflationPct: 2.8,
   annualSavingsOverride: null, // null = auto-calculate; number = override every working year
   surplusStrategy: 'invest_all', // 'invest_all' | 'offset_then_invest' | 'split_50_50'
-  debt2Strategy: 'at_term', // 'at_term' | 'early_slices' | 'at_retirement'
+  debt1Strategy: 'at_term', // 'at_term' | 'at_retirement' | 'at_super_access'
+  debt2Strategy: 'at_term', // 'at_term' | 'at_retirement' | 'at_super_access' | 'slices_from_retirement' | 'slices_from_super_access' | 'slices_from_custom_age'
+  debt2SliceEveryYears: 2,
+  debt2SliceStartAge: 46,
 };
 
 export const NET_WORTH_PRESETS = [
@@ -51,7 +62,10 @@ export const NET_WORTH_PRESETS = [
     inputs: {
       ...NET_WORTH_DEFAULTS,
       retireAge: 55,
-      debt2Strategy: 'early_slices',
+      debt1Strategy: 'at_term',
+      debt2Strategy: 'slices_from_custom_age',
+      debt2SliceStartAge: 50,
+      debt2SliceEveryYears: 2,
     },
   },
   {
@@ -60,7 +74,9 @@ export const NET_WORTH_PRESETS = [
     inputs: {
       ...NET_WORTH_DEFAULTS,
       retireAge: 70,
-      debt2Strategy: 'early_slices',
+      debt1Strategy: 'at_super_access',
+      debt2Strategy: 'slices_from_super_access',
+      debt2SliceEveryYears: 2,
     },
   },
 ];
@@ -157,11 +173,38 @@ export function simulateNetWorth(rawInputs = {}) {
     ? rawInputs.surplusStrategy
     : NET_WORTH_DEFAULTS.surplusStrategy;
 
-  const debt2Strategy = ['at_term', 'early_slices', 'at_retirement'].includes(
-    rawInputs.debt2Strategy
+  const debt1Strategy = ['at_term', 'at_retirement', 'at_super_access'].includes(
+    rawInputs.debt1Strategy
   )
-    ? rawInputs.debt2Strategy
+    ? rawInputs.debt1Strategy
+    : NET_WORTH_DEFAULTS.debt1Strategy;
+
+  const rawDebt2Strategy =
+    rawInputs.debt2Strategy === 'early_slices'
+      ? 'slices_from_custom_age'
+      : rawInputs.debt2Strategy;
+  const debt2Strategy = [
+    'at_term',
+    'at_retirement',
+    'at_super_access',
+    'slices_from_retirement',
+    'slices_from_super_access',
+    'slices_from_custom_age',
+  ].includes(rawDebt2Strategy)
+    ? rawDebt2Strategy
     : NET_WORTH_DEFAULTS.debt2Strategy;
+
+  const debt2SliceEveryYears = Math.round(
+    clampNum(rawInputs.debt2SliceEveryYears, 1, 15, NET_WORTH_DEFAULTS.debt2SliceEveryYears)
+  );
+  const debt2SliceStartAge = Math.round(
+    clampNum(
+      rawInputs.debt2SliceStartAge,
+      currentAge,
+      projectToAge,
+      Math.min(projectToAge, currentAge + 1)
+    )
+  );
 
   const rawOverride = rawInputs.annualSavingsOverride;
   const hasSavingsOverride =
@@ -183,6 +226,12 @@ export function simulateNetWorth(rawInputs = {}) {
     sgRatePct: clampNum(rawInputs.sgRatePct, 0, 25, NET_WORTH_DEFAULTS.sgRatePct),
     salarySacrifice: clampNum(rawInputs.salarySacrifice, 0, 200000, NET_WORTH_DEFAULTS.salarySacrifice),
     superReturnPct: clampNum(rawInputs.superReturnPct, 0, 18, NET_WORTH_DEFAULTS.superReturnPct),
+    superEndReturnPct: clampNum(
+      rawInputs.superEndReturnPct ?? rawInputs.postRetireReturnPct,
+      0,
+      18,
+      NET_WORTH_DEFAULTS.superEndReturnPct
+    ),
     monthlyExpenses: clampNum(rawInputs.monthlyExpenses, 0, 200000, NET_WORTH_DEFAULTS.monthlyExpenses),
     homeRepaymentWeekly: clampNum(
       rawInputs.homeRepaymentWeekly,
@@ -207,24 +256,24 @@ export function simulateNetWorth(rawInputs = {}) {
     investBalance: clampNum(rawInputs.investBalance, 0, 50000000, NET_WORTH_DEFAULTS.investBalance),
     offsetBalance: clampNum(rawInputs.offsetBalance, 0, 30000000, NET_WORTH_DEFAULTS.offsetBalance),
     investReturnPct: clampNum(rawInputs.investReturnPct, 0, 18, NET_WORTH_DEFAULTS.investReturnPct),
-    postRetireReturnPct: clampNum(
-      rawInputs.postRetireReturnPct,
+    investEndReturnPct: clampNum(
+      rawInputs.investEndReturnPct ?? rawInputs.postRetireReturnPct,
       0,
-      14,
-      NET_WORTH_DEFAULTS.postRetireReturnPct
+      18,
+      NET_WORTH_DEFAULTS.investEndReturnPct
     ),
     inflationPct: clampNum(rawInputs.inflationPct, 0, 12, NET_WORTH_DEFAULTS.inflationPct),
     annualSavingsOverride,
     surplusStrategy,
+    debt1Strategy,
     debt2Strategy,
+    debt2SliceEveryYears,
+    debt2SliceStartAge,
   };
 
   const baseYear = new Date().getFullYear();
   const inflRate = inputs.inflationPct / 100;
   const salGrowth = inputs.salaryGrowthPct / 100;
-  const superAccRate = inputs.superReturnPct / 100;
-  const investAccRate = inputs.investReturnPct / 100;
-  const postRate = inputs.postRetireReturnPct / 100;
   const homeGrowthRate = inputs.homeGrowthPct / 100;
 
   let homeValue = inputs.homeValue;
@@ -277,6 +326,10 @@ export function simulateNetWorth(rawInputs = {}) {
       year: baseYear + yearIndex,
       age,
       phase,
+      superReturnPct:
+        flows.superReturnPct !== undefined ? flows.superReturnPct : inputs.superReturnPct,
+      investReturnPct:
+        flows.investReturnPct !== undefined ? flows.investReturnPct : inputs.investReturnPct,
       homeValueNominal: homeValue,
       homeValueReal: homeValue / realFactor,
       superNominal: superBal,
@@ -318,6 +371,8 @@ export function simulateNetWorth(rawInputs = {}) {
       livingExpensesReal: toReal(flows.livingExpenses),
       debt1PaymentNominal: flows.debt1Payment || 0,
       debt1PaymentReal: toReal(flows.debt1Payment),
+      debt1PayoffNominal: flows.debt1Payoff || 0,
+      debt1PayoffReal: toReal(flows.debt1Payoff),
       debt1InterestNominal: flows.debt1Interest || 0,
       debt1InterestSavedNominal: flows.debt1InterestSaved || 0,
       offsetInterestNominal: flows.offsetInterest || 0,
@@ -326,6 +381,7 @@ export function simulateNetWorth(rawInputs = {}) {
       otherLoanPaymentReal: toReal(flows.otherLoanPayment),
       debt2PayoffNominal: flows.debt2Payoff || 0,
       debt2PayoffReal: toReal(flows.debt2Payoff),
+      debt2SlicePct: flows.debt2SlicePct || 0,
       calculatedSavingsNominal: flows.calculatedSavings || 0,
       calculatedSavingsReal: toReal(flows.calculatedSavings),
       superContribNetNominal: flows.superContribNet || 0,
@@ -346,7 +402,8 @@ export function simulateNetWorth(rawInputs = {}) {
   let totalInterestSavedNom = 0;
   let bridgeShortfallYears = 0;
   let year1Summary = null;
-  let retiredOnce = false;
+  let lastDebt2SliceAge = null;
+  const debt2PayoffAges = [];
 
   const totalYears = projectToAge - currentAge;
   for (let yearIndex = 1; yearIndex <= totalYears; yearIndex += 1) {
@@ -356,31 +413,36 @@ export function simulateNetWorth(rawInputs = {}) {
     const flowInfl = Math.pow(1 + inflRate, yearIndex - 1);
     const prevRow = years[years.length - 1];
 
-    // 1. Property & balance growth
+    // 1. Property & balance growth (tapered linearly from Year 1 through projectToAge)
+    const superRatePct = calcTaperedReturnPct({
+      startRatePct: inputs.superReturnPct,
+      endRatePct: inputs.superEndReturnPct,
+      age: yearIndex,
+      startAge: 1,
+      endAge: totalYears,
+    });
+    const investRatePct = calcTaperedReturnPct({
+      startRatePct: inputs.investReturnPct,
+      endRatePct: inputs.investEndReturnPct,
+      age: yearIndex,
+      startAge: 1,
+      endAge: totalYears,
+    });
     homeValue *= 1 + homeGrowthRate;
-    if (isWorking) {
-      superBal *= 1 + superAccRate;
-      investBal *= 1 + investAccRate;
-    } else {
-      superBal *= 1 + postRate;
-      investBal *= 1 + postRate;
-    }
+    superBal *= 1 + superRatePct / 100;
+    investBal *= 1 + investRatePct / 100;
 
-    // 2. Debt 1 amortization (on full balance — NO offset subtraction here so benefit isn't double-counted)
-    // Offset is kept separate and credited Debt 1's interest rate on min(offsetBal, debt1Bal).
-    const offsetInterest =
-      debt1Bal > 0.01 && offsetBal > 0.01
-        ? Math.min(offsetBal, debt1Bal) * (inputs.debt1RatePct / 100)
-        : 0;
+    // 2. Debt 1 amortization — offset reduces Debt 1 interest directly and shortens the loan term.
+    // Offset itself stays at its actual cash balance (no interest credited onto offsetBal).
     const debt1Step = calcAnnualMortgageStep({
       balance: debt1Bal,
       annualRatePct: inputs.debt1RatePct,
       annualPayment: homeAnnualRepayment,
-      offsetBalance: 0,
+      offsetBalance: offsetBal,
     });
     debt1Bal = debt1Step.endingBalance;
-    offsetBal += offsetInterest;
-    totalInterestSavedNom += offsetInterest;
+    const offsetInterestSaved = debt1Step.interestSaved;
+    totalInterestSavedNom += offsetInterestSaved;
 
     // 3. Other Loan amortization (pro-rated partial final year, e.g. 5.5 yrs)
     let otherLoanPayment = 0;
@@ -406,7 +468,9 @@ export function simulateNetWorth(rawInputs = {}) {
     let superContribNet = 0;
     const livingExpenses = inputs.monthlyExpenses * 12 * flowInfl;
     let calculatedSavings = 0;
+    let debt1Payoff = 0;
     let debt2Payoff = 0;
+    let debt2SlicePct = 0;
     let drawdown = 0;
     let shortfall = 0;
 
@@ -481,22 +545,8 @@ export function simulateNetWorth(rawInputs = {}) {
         deficit -= fromOff;
         if (deficit > 0) shortfall += deficit;
       }
-
-      // Optional early Debt 2 buyback in 5% slices once Debt 1 is cleared
-      if (debt2Strategy === 'early_slices' && debt1Bal <= 1 && debt2Share > 0.001) {
-        const slicePct = Math.min(5, debt2Share);
-        const sliceCost = homeValue * (slicePct / 100);
-        if (investBal >= sliceCost) {
-          investBal -= sliceCost;
-          debt2Share = Math.max(0, debt2Share - slicePct);
-          debt2Payoff += sliceCost;
-        }
-      }
     } else {
       // Retirement phase
-      const isFirstRetireYear = !retiredOnce;
-      retiredOnce = true;
-
       let totalOutflow = livingExpenses + debt1Step.payment + otherLoanPayment;
       drawdown += totalOutflow;
 
@@ -520,24 +570,117 @@ export function simulateNetWorth(rawInputs = {}) {
       if (totalOutflow > 1) {
         shortfall += totalOutflow;
       }
+    }
 
-      // Pay off Debt 2 at retirement if selected
-      if (debt2Strategy === 'at_retirement' && isFirstRetireYear && debt2Share > 0.001) {
-        let debt2Cost = homeValue * (debt2Share / 100);
-        const origCost = debt2Cost;
-        const payInv = Math.min(investBal, debt2Cost);
-        investBal -= payInv;
-        debt2Cost -= payInv;
-        if (debt2Cost > 0 && age >= AUS_RULES.preservationAge) {
-          const paySup = Math.min(superBal, debt2Cost);
-          superBal -= paySup;
-          debt2Cost -= paySup;
+    // 3b. Scheduled Debt 1 & Debt 2 Payoff Strategies (balance-sheet transfers)
+    const canAccessSuper =
+      age >= SUPER_ACCESS_AGE || (age >= AUS_RULES.preservationAge && age >= retireAge);
+
+    const debt1TargetAge =
+      debt1Strategy === 'at_retirement'
+        ? retireAge
+        : debt1Strategy === 'at_super_access'
+          ? SUPER_ACCESS_AGE
+          : null;
+    if (debt1TargetAge !== null && age >= debt1TargetAge && debt1Bal > 0.01) {
+      let rem1 = debt1Bal;
+      const fromOff = Math.min(offsetBal, rem1);
+      offsetBal -= fromOff;
+      rem1 -= fromOff;
+      if (rem1 > 0) {
+        const fromInv = Math.min(investBal, rem1);
+        investBal -= fromInv;
+        rem1 -= fromInv;
+      }
+      if (rem1 > 0 && canAccessSuper) {
+        const fromSup = Math.min(superBal, rem1);
+        superBal -= fromSup;
+        rem1 -= fromSup;
+      }
+      const paid1 = debt1Bal - rem1;
+      if (paid1 > 0) {
+        debt1Payoff += paid1;
+        debt1Bal = rem1 < 0.01 ? 0 : rem1;
+      }
+    }
+
+    const fundDebt2 = (cost, requireFull) => {
+      const avail = offsetBal + investBal + (canAccessSuper ? superBal : 0);
+      if (requireFull && avail + 0.01 < cost) return 0;
+      let rem = cost;
+      if (debt1Bal <= 0.01) {
+        const fromOff = Math.min(offsetBal, rem);
+        offsetBal -= fromOff;
+        rem -= fromOff;
+        if (rem > 0) {
+          const fromInv = Math.min(investBal, rem);
+          investBal -= fromInv;
+          rem -= fromInv;
         }
-        const paid = origCost - debt2Cost;
+        if (rem > 0 && canAccessSuper) {
+          const fromSup = Math.min(superBal, rem);
+          superBal -= fromSup;
+          rem -= fromSup;
+        }
+      } else {
+        const fromInv = Math.min(investBal, rem);
+        investBal -= fromInv;
+        rem -= fromInv;
+        if (rem > 0 && canAccessSuper) {
+          const fromSup = Math.min(superBal, rem);
+          superBal -= fromSup;
+          rem -= fromSup;
+        }
+        if (rem > 0) {
+          const fromOff = Math.min(offsetBal, rem);
+          offsetBal -= fromOff;
+          rem -= fromOff;
+        }
+      }
+      return cost - rem;
+    };
+
+    const debt2LumpTargetAge =
+      debt2Strategy === 'at_retirement'
+        ? retireAge
+        : debt2Strategy === 'at_super_access'
+          ? SUPER_ACCESS_AGE
+          : null;
+    if (debt2LumpTargetAge !== null && age >= debt2LumpTargetAge && debt2Share > 0.001) {
+      const fullCost = homeValue * (debt2Share / 100);
+      const paid = fundDebt2(fullCost, false);
+      if (paid > 0) {
+        debt2Payoff += paid;
+        const pct = Math.min(debt2Share, (paid / homeValue) * 100);
+        debt2SlicePct += pct;
+        debt2Share = Math.max(0, debt2Share - pct);
+        if (debt2Share < 0.01) debt2Share = 0;
+        debt2PayoffAges.push(age);
+      }
+    }
+
+    if (debt2Strategy.startsWith('slices_') && debt2Share > 0.001) {
+      const sliceStartAge =
+        debt2Strategy === 'slices_from_retirement'
+          ? retireAge
+          : debt2Strategy === 'slices_from_super_access'
+            ? SUPER_ACCESS_AGE
+            : Math.max(currentAge + 1, inputs.debt2SliceStartAge);
+      const isSliceDue =
+        lastDebt2SliceAge === null
+          ? age >= sliceStartAge
+          : age - lastDebt2SliceAge >= inputs.debt2SliceEveryYears;
+      if (isSliceDue) {
+        const slicePct = Math.min(5, debt2Share);
+        const sliceCost = homeValue * (slicePct / 100);
+        const paid = fundDebt2(sliceCost, true);
         if (paid > 0) {
           debt2Payoff += paid;
-          debt2Share = Math.max(0, debt2Share - (paid / homeValue) * 100);
+          debt2SlicePct += slicePct;
+          debt2Share = Math.max(0, debt2Share - slicePct);
           if (debt2Share < 0.01) debt2Share = 0;
+          lastDebt2SliceAge = age;
+          debt2PayoffAges.push(age);
         }
       }
     }
@@ -545,6 +688,7 @@ export function simulateNetWorth(rawInputs = {}) {
     // 4. Enforce 28-year term deadline for both Debt 1 & Debt 2
     if (yearIndex === inputs.debtTermYears) {
       if (debt1Bal > 0.01) {
+        const origDebt1 = debt1Bal;
         let rem1 = debt1Bal;
         const fromOff = Math.min(offsetBal, rem1);
         offsetBal -= fromOff;
@@ -558,6 +702,7 @@ export function simulateNetWorth(rawInputs = {}) {
           rem1 -= fromSup;
         }
         if (rem1 > 1) shortfall += rem1;
+        debt1Payoff += origDebt1 - rem1;
         debt1Bal = 0;
       }
 
@@ -577,6 +722,8 @@ export function simulateNetWorth(rawInputs = {}) {
         }
         if (rem2 > 1) shortfall += rem2;
         debt2Payoff += paidStart;
+        debt2SlicePct += debt2Share;
+        debt2PayoffAges.push(age);
         debt2Share = 0;
       }
     }
@@ -591,17 +738,21 @@ export function simulateNetWorth(rawInputs = {}) {
       age,
       isWorking ? 'Working' : 'Retired',
       {
+        superReturnPct: superRatePct,
+        investReturnPct: investRatePct,
         grossSalary,
         salarySacrifice,
         totalTax,
         netTakeHome,
         livingExpenses,
         debt1Payment: debt1Step.payment,
+        debt1Payoff,
         debt1Interest: debt1Step.interest,
-        debt1InterestSaved: offsetInterest,
-        offsetInterest,
+        debt1InterestSaved: offsetInterestSaved,
+        offsetInterest: offsetInterestSaved,
         otherLoanPayment,
         debt2Payoff,
+        debt2SlicePct,
         calculatedSavings,
         superContribNet,
         drawdown,
@@ -654,6 +805,7 @@ export function simulateNetWorth(rawInputs = {}) {
       otherLoanClearAge,
       debt1ClearAge,
       debt2ClearAge,
+      debt2PayoffAges,
       debtFreeAge,
       bridgeShortfallYears,
       totalOffsetInterestNominal: totalInterestSavedNom,

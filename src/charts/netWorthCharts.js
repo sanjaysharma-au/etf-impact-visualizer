@@ -221,13 +221,20 @@ export function renderNetWorthChart(container, opts) {
       <div class="tt-row"><span>House Value</span><span class="tabular">${escapeHtml(formatMoney(row[`homeValue${suffix}`]))}</span></div>
       <div class="tt-row"><span>Superannuation</span><span class="tabular">${escapeHtml(formatMoney(row[`super${suffix}`]))}</span></div>
       <div class="tt-row"><span>Savings (grows)</span><span class="tabular">${escapeHtml(formatMoney(row[savKey]))}</span></div>
-      <div class="tt-row"><span>Offset (pays Debt 1 %)</span><span class="tabular">${escapeHtml(formatMoney(row[offKey]))}</span></div>
+      <div class="tt-row"><span>Offset (cash · offsets Debt 1)</span><span class="tabular">${escapeHtml(formatMoney(row[offKey]))}</span></div>
       <div class="tt-row"><span><strong>Total Assets</strong></span><strong class="tabular">${escapeHtml(formatMoney(row[`totalAssets${suffix}`]))}</strong></div>
       <div class="tt-divider"></div>
       <div class="tt-row"><span>Debt 1 (Bank)</span><span class="tabular neg">${escapeHtml(formatMoney(row[`debt1${suffix}`]))}</span></div>
       <div class="tt-row"><span>Debt 2 (${Number(row.debt2SharePct).toFixed(0)}%)</span><span class="tabular neg">${escapeHtml(formatMoney(row[`debt2${suffix}`]))}</span></div>
       ${row[`otherLoan${suffix}`] > 1 ? `<div class="tt-row"><span>Other Loan</span><span class="tabular neg">${escapeHtml(formatMoney(row[`otherLoan${suffix}`]))}</span></div>` : ''}
       <div class="tt-row"><span><strong>Total Debt</strong></span><strong class="tabular neg">${escapeHtml(formatMoney(row[`totalDebt${suffix}`]))}</strong></div>
+      ${row.debt1PayoffNominal > 1 ? `<div class="tt-row"><span>Debt 1 Payoff</span><strong class="tabular">${escapeHtml(formatMoney(row[`debt1Payoff${suffix}`]))}</strong></div>` : ''}
+      ${row.debt2PayoffNominal > 1 ? `<div class="tt-row"><span>Debt 2 Payoff${row.debt2SlicePct > 0.1 ? ` (−${Number(row.debt2SlicePct).toFixed(0)}%)` : ''}</span><strong class="tabular">${escapeHtml(formatMoney(row[`debt2Payoff${suffix}`]))}</strong></div>` : ''}
+      ${
+        Number.isFinite(row.superReturnPct) && Number.isFinite(row.investReturnPct)
+          ? `<div class="tt-row tt-muted"><span>Tapered Return</span><span>Super ${row.superReturnPct.toFixed(2)}% · Out ${row.investReturnPct.toFixed(2)}%</span></div>`
+          : ''
+      }
       ${row.phase === 'Working' ? `<div class="tt-divider"></div><div class="tt-row"><span>Annual Savings → Savings</span><strong class="tabular pos">${escapeHtml(formatMoney(row[`calculatedSavings${suffix}`]))}</strong></div>` : ''}
       ${row.phase === 'Retired' ? `<div class="tt-divider"></div><div class="tt-row"><span>Annual Drawdown</span><strong class="tabular">${escapeHtml(formatMoney(row[`drawdown${suffix}`]))}</strong></div>` : ''}
     `;

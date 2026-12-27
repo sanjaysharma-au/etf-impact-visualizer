@@ -8,6 +8,7 @@ import { AUS_RULES } from '../engine/retirement.js';
 import {
   NET_WORTH_DEFAULTS,
   NET_WORTH_PRESETS,
+  SUPER_ACCESS_AGE,
   calcOtherLoanInitialBalance,
   compareRetirementAges,
   formatAudCompact,
@@ -154,8 +155,10 @@ export function createNetWorthViewController({ rootEl, onBack, onHoverTooltip })
           ${numField('sgRatePct', 'Mandatory SG (%)', inp.sgRatePct, { step: 0.5, max: 25 })}
           ${numField('salarySacrifice', 'Salary Sacrifice (A$/yr)', inp.salarySacrifice, { step: 500 })}
           ${numField('superBalance', 'Current Super (A$)', inp.superBalance, { step: 5000 })}
-          ${numField('superReturnPct', 'Super Return (%/yr)', inp.superReturnPct, { step: 0.25, max: 18 })}
+          ${numField('superReturnPct', 'Super Return Today (%/yr)', inp.superReturnPct, { step: 0.25, max: 18 })}
+          ${numField('superEndReturnPct', `Super @ Age ${inp.projectToAge} (%/yr)`, inp.superEndReturnPct, { step: 0.25, max: 18 })}
         </div>
+        <div id="nwSuperTaperHint" class="retire-field-hint" style="margin-top:4px;"></div>
         <div id="nwCapMeter" class="cap-meter-box"></div>
       </section>
 
@@ -184,10 +187,11 @@ export function createNetWorthViewController({ rootEl, onBack, onHoverTooltip })
           ${numField('otherLoanRatePct', 'Other Loan Rate (%)', inp.otherLoanRatePct, { step: 0.25, max: 25 })}
           ${numField('inflationPct', 'Inflation (%/yr)', inp.inflationPct, { step: 0.2, max: 12 })}
           ${numField('investBalance', 'Start Savings (A$)', inp.investBalance, { step: 5000 })}
-          ${numField('offsetBalance', 'Start Offset (A$)', inp.offsetBalance, { step: 5000, hint: `Earns Debt 1 rate (${inp.debt1RatePct}%) while Debt 1 > 0` })}
-          ${numField('investReturnPct', 'Savings Return (%/yr)', inp.investReturnPct, { step: 0.25, max: 18 })}
-          ${numField('postRetireReturnPct', 'Post-Retire (%/yr)', inp.postRetireReturnPct, { step: 0.25, max: 14 })}
+          ${numField('offsetBalance', 'Start Offset (A$)', inp.offsetBalance, { step: 5000, hint: `Reduces Debt 1 interest (${inp.debt1RatePct}%) & shortens loan term` })}
+          ${numField('investReturnPct', 'Outside Return Today (%/yr)', inp.investReturnPct, { step: 0.25, max: 18 })}
+          ${numField('investEndReturnPct', `Outside @ Age ${inp.projectToAge} (%/yr)`, inp.investEndReturnPct, { step: 0.25, max: 18 })}
         </div>
+        <div id="nwInvestTaperHint" class="retire-field-hint" style="margin-top:4px;"></div>
         <label class="retire-field" style="margin-top:8px;">
           <span class="retire-field-label">Annual Savings Override (A$/yr)</span>
           <input
@@ -226,13 +230,37 @@ export function createNetWorthViewController({ rootEl, onBack, onHoverTooltip })
           ${numField('debtTermYears', 'Term Remaining (Yrs)', inp.debtTermYears, { step: 1, min: 1, max: 45 })}
         </div>
         <label class="retire-field" style="margin-top:8px;">
-          <span class="retire-field-label">Debt 2 Payoff Timing</span>
-          <select class="select-input compact nw-select" data-nw-select="debt2Strategy">
-            <option value="at_term" ${inp.debt2Strategy === 'at_term' ? 'selected' : ''}>Pay at ${inp.debtTermYears}-Yr Term (Age ${inp.currentAge + inp.debtTermYears})</option>
-            <option value="early_slices" ${inp.debt2Strategy === 'early_slices' ? 'selected' : ''}>Early 5% Slice Buybacks (after Debt 1)</option>
-            <option value="at_retirement" ${inp.debt2Strategy === 'at_retirement' ? 'selected' : ''}>Clear at Retirement Age (${inp.retireAge})</option>
+          <span class="retire-field-label">Debt 1 Payoff Strategy</span>
+          <select class="select-input compact nw-select" data-nw-select="debt1Strategy">
+            <option value="at_term" ${inp.debt1Strategy === 'at_term' ? 'selected' : ''}>Normal Repayments (by ${inp.debtTermYears}-Yr Term · Age ${inp.currentAge + inp.debtTermYears})</option>
+            <option value="at_retirement" ${inp.debt1Strategy === 'at_retirement' ? 'selected' : ''}>Pay Off 100% at Selected Retirement Age (${inp.retireAge})</option>
+            <option value="at_super_access" ${inp.debt1Strategy === 'at_super_access' ? 'selected' : ''}>Pay Off 100% at Super Access Age (${SUPER_ACCESS_AGE})</option>
           </select>
         </label>
+        <label class="retire-field" style="margin-top:8px;">
+          <span class="retire-field-label">Debt 2 Payoff Strategy</span>
+          <select class="select-input compact nw-select" data-nw-select="debt2Strategy">
+            <option value="at_term" ${inp.debt2Strategy === 'at_term' ? 'selected' : ''}>Pay 100% at ${inp.debtTermYears}-Yr Term (Age ${inp.currentAge + inp.debtTermYears})</option>
+            <option value="at_retirement" ${inp.debt2Strategy === 'at_retirement' ? 'selected' : ''}>Pay 100% at Selected Retirement Age (${inp.retireAge})</option>
+            <option value="at_super_access" ${inp.debt2Strategy === 'at_super_access' ? 'selected' : ''}>Pay 100% at Super Access Age (${SUPER_ACCESS_AGE})</option>
+            <option value="slices_from_retirement" ${inp.debt2Strategy === 'slices_from_retirement' ? 'selected' : ''}>5% Slice Every ${inp.debt2SliceEveryYears} Yr${inp.debt2SliceEveryYears === 1 ? '' : 's'} from Retirement Age (${inp.retireAge})</option>
+            <option value="slices_from_super_access" ${inp.debt2Strategy === 'slices_from_super_access' ? 'selected' : ''}>5% Slice Every ${inp.debt2SliceEveryYears} Yr${inp.debt2SliceEveryYears === 1 ? '' : 's'} from Super Access Age (${SUPER_ACCESS_AGE})</option>
+            <option value="slices_from_custom_age" ${inp.debt2Strategy === 'slices_from_custom_age' ? 'selected' : ''}>5% Slice Every ${inp.debt2SliceEveryYears} Yr${inp.debt2SliceEveryYears === 1 ? '' : 's'} from Age ${inp.debt2SliceStartAge} (Any Age)</option>
+          </select>
+        </label>
+        ${
+          inp.debt2Strategy.startsWith('slices_')
+            ? `<div class="retire-field-grid ${inp.debt2Strategy === 'slices_from_custom_age' ? 'cols-2' : ''}" style="margin-top:8px;">
+                 ${numField('debt2SliceEveryYears', 'Slice Every (Yrs)', inp.debt2SliceEveryYears, { step: 1, min: 1, max: 15 })}
+                 ${
+                   inp.debt2Strategy === 'slices_from_custom_age'
+                     ? numField('debt2SliceStartAge', 'Start Age (Any Age)', inp.debt2SliceStartAge, { step: 1, min: inp.currentAge, max: inp.projectToAge })
+                     : ''
+                 }
+               </div>`
+            : ''
+        }
+        <div id="nwDebt2ScheduleHint" class="retire-field-hint" style="margin-top:4px;"></div>
       </section>
     `;
 
@@ -275,6 +303,7 @@ export function createNetWorthViewController({ rootEl, onBack, onHoverTooltip })
         viewState.inputs[key] = sel.value;
         viewState.activePresetId = null;
         renderTopBars();
+        renderControls();
         updateOutputs();
       });
     });
@@ -287,6 +316,68 @@ export function createNetWorthViewController({ rootEl, onBack, onHoverTooltip })
     const sim = simulateNetWorth(viewState.inputs);
     const { years, summary, inputs } = sim;
     const y1 = summary.year1;
+
+    // Dynamic taper labels & hints
+    const superEndLbl = dom.controlsPanel
+      .querySelector('[data-nw-key="superEndReturnPct"]')
+      ?.closest('.retire-field')
+      ?.querySelector('.retire-field-label');
+    if (superEndLbl) superEndLbl.textContent = `Super @ Age ${inputs.projectToAge} (%/yr)`;
+    const investEndLbl = dom.controlsPanel
+      .querySelector('[data-nw-key="investEndReturnPct"]')
+      ?.closest('.retire-field')
+      ?.querySelector('.retire-field-label');
+    if (investEndLbl) investEndLbl.textContent = `Outside @ Age ${inputs.projectToAge} (%/yr)`;
+    const nwSuperHint = dom.controlsPanel.querySelector('#nwSuperTaperHint');
+    if (nwSuperHint) {
+      nwSuperHint.textContent = `Tapers linearly ${inputs.superReturnPct}% → ${inputs.superEndReturnPct}% (Age ${inputs.currentAge}–${inputs.projectToAge})`;
+    }
+    const nwInvestHint = dom.controlsPanel.querySelector('#nwInvestTaperHint');
+    if (nwInvestHint) {
+      nwInvestHint.textContent = `Outside savings tapers linearly ${inputs.investReturnPct}% → ${inputs.investEndReturnPct}% (Age ${inputs.currentAge}–${inputs.projectToAge})`;
+    }
+
+    // Dynamic Debt 1 & Debt 2 option labels and schedule hint (without losing focus)
+    const termEndAge = inputs.currentAge + inputs.debtTermYears;
+    const yrPlural = inputs.debt2SliceEveryYears === 1 ? '' : 's';
+    const d1Sel = dom.controlsPanel.querySelector('[data-nw-select="debt1Strategy"]');
+    if (d1Sel) {
+      const d1Labels = {
+        at_term: `Normal Repayments (by ${inputs.debtTermYears}-Yr Term · Age ${termEndAge})`,
+        at_retirement: `Pay Off 100% at Selected Retirement Age (${inputs.retireAge})`,
+        at_super_access: `Pay Off 100% at Super Access Age (${SUPER_ACCESS_AGE})`,
+      };
+      Array.from(d1Sel.options).forEach((opt) => {
+        if (d1Labels[opt.value]) opt.textContent = d1Labels[opt.value];
+      });
+    }
+    const d2Sel = dom.controlsPanel.querySelector('[data-nw-select="debt2Strategy"]');
+    if (d2Sel) {
+      const d2Labels = {
+        at_term: `Pay 100% at ${inputs.debtTermYears}-Yr Term (Age ${termEndAge})`,
+        at_retirement: `Pay 100% at Selected Retirement Age (${inputs.retireAge})`,
+        at_super_access: `Pay 100% at Super Access Age (${SUPER_ACCESS_AGE})`,
+        slices_from_retirement: `5% Slice Every ${inputs.debt2SliceEveryYears} Yr${yrPlural} from Retirement Age (${inputs.retireAge})`,
+        slices_from_super_access: `5% Slice Every ${inputs.debt2SliceEveryYears} Yr${yrPlural} from Super Access Age (${SUPER_ACCESS_AGE})`,
+        slices_from_custom_age: `5% Slice Every ${inputs.debt2SliceEveryYears} Yr${yrPlural} from Age ${inputs.debt2SliceStartAge} (Any Age)`,
+      };
+      Array.from(d2Sel.options).forEach((opt) => {
+        if (d2Labels[opt.value]) opt.textContent = d2Labels[opt.value];
+      });
+    }
+    const d2Hint = dom.controlsPanel.querySelector('#nwDebt2ScheduleHint');
+    if (d2Hint) {
+      const ages = summary.debt2PayoffAges || [];
+      if (inputs.debt2SharePct <= 0.001) {
+        d2Hint.textContent = 'No Debt 2 shared equity balance.';
+      } else if (inputs.debt2Strategy.startsWith('slices_') && ages.length > 0) {
+        d2Hint.textContent = `Debt 2 buyback ages: ${ages.join(', ')}${summary.debt2ClearAge ? ` · Cleared @ Age ${summary.debt2ClearAge}` : ''}`;
+      } else if (summary.debt2ClearAge) {
+        d2Hint.textContent = `Debt 2 100% payoff @ Age ${summary.debt2ClearAge}`;
+      } else {
+        d2Hint.textContent = `Debt 2 remains pending beyond Age ${inputs.projectToAge}.`;
+      }
+    }
 
     // Live concessional cap meter
     const capMeter = dom.controlsPanel.querySelector('#nwCapMeter');
@@ -365,8 +456,8 @@ export function createNetWorthViewController({ rootEl, onBack, onHoverTooltip })
            </div>`
         : summary.totalOffsetInterestNominal > 1000
           ? `<div class="retire-insight-card is-ok">
-               <strong>Offset Return (Separate from Savings)</strong>
-               <span>Offset earns ${inputs.debt1RatePct}% (${escapeHtml(formatAudCompact(summary.totalOffsetInterestNominal))} total while Debt 1 &gt; 0). Debt 1 amortizes on its full balance so it is never double-counted.</span>
+               <strong>Offset Shortens Loan Term</strong>
+               <span>Offset reduces Debt 1 interest at ${inputs.debt1RatePct}% (saving ~${escapeHtml(formatAudCompact(summary.totalOffsetInterestNominal))} total${summary.debt1ClearAge ? ` · Debt 1 cleared @ Age ${summary.debt1ClearAge}` : ''}). Offset balance itself stays cash.</span>
              </div>`
           : `<div class="retire-insight-card is-ok">
                <strong>Debt-Free Plan on Track</strong>
@@ -412,7 +503,7 @@ export function createNetWorthViewController({ rootEl, onBack, onHoverTooltip })
     }
 
     dom.trajectoryTitle.textContent = `Annual Net Worth Trajectory (${modeLabel})`;
-    dom.trajectorySub.textContent = `Age ${inputs.currentAge} → ${inputs.projectToAge} · Separate Savings (${inputs.investReturnPct}%) & Offset (${inputs.debt1RatePct}% while Debt 1 > 0) · Zero double-counting`;
+    dom.trajectorySub.textContent = `Age ${inputs.currentAge} → ${inputs.projectToAge} · Super (${inputs.superReturnPct}%→${inputs.superEndReturnPct}%), Outside (${inputs.investReturnPct}%→${inputs.investEndReturnPct}%) & Offset (reduces Debt 1 interest & term)`;
     renderNetWorthChart(dom.trajectoryChart, {
       years,
       valueMode: viewState.valueMode,

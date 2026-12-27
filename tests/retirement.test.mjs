@@ -7,6 +7,7 @@ import {
   calcAnnualMortgageStep,
   calcAusAgePension,
   calcRequiredAnnualPayment,
+  calcTaperedReturnPct,
   formatAudCompact,
   formatInrCompact,
   getAusAgePensionBounds,
@@ -74,10 +75,10 @@ describe('Australia Age Pension Assets Test (FY 2026–27)', () => {
   it('tracks Age Pension kick-in milestone and builds tooltip rule notes accurately', () => {
     const def = AUS_RETIREMENT_PRESETS[0].inputs;
     const sim = simulateAustraliaRetirement(def);
-    assert.equal(sim.summary.agePensionStartAge, 73);
+    assert.equal(sim.summary.agePensionStartAge, 71);
     const kickInRows = sim.years.filter((y) => y.agePensionKicksIn);
     assert.equal(kickInRows.length, 1);
-    assert.equal(kickInRows[0].age, 73);
+    assert.equal(kickInRows[0].age, 71);
     assert.ok(kickInRows[0].assessableAssetsReal < sim.summary.agePensionBounds.cutoffThreshold);
 
     const info = {
@@ -88,15 +89,15 @@ describe('Australia Age Pension Assets Test (FY 2026–27)', () => {
       startAge: sim.summary.agePensionStartAge,
     };
 
-    const note73 = buildAgePensionTooltipNote(kickInRows[0], {
+    const note71 = buildAgePensionTooltipNote(kickInRows[0], {
       agePensionInfo: info,
       formatMoney: formatAudCompact,
     });
-    assert.match(note73, /Age Pension kicks in \(Age 73\)/);
-    assert.match(note73, /Age 67\+/);
-    assert.match(note73, /cut-off/);
-    assert.match(note73, /\$78\/yr/);
-    assert.match(note73, /primary home exempt/);
+    assert.match(note71, /Age Pension kicks in \(Age 71\)/);
+    assert.match(note71, /Age 67\+/);
+    assert.match(note71, /cut-off/);
+    assert.match(note71, /\$78\/yr/);
+    assert.match(note71, /primary home exempt/);
 
     const row67 = sim.years.find((y) => y.age === 67);
     const note67 = buildAgePensionTooltipNote(row67, {
@@ -104,7 +105,7 @@ describe('Australia Age Pension Assets Test (FY 2026–27)', () => {
       formatMoney: formatAudCompact,
     });
     assert.match(note67, /Age 67 reached · \$0 Age Pension/);
-    assert.match(note67, /Kicks in at Age 73\./);
+    assert.match(note67, /Kicks in at Age 71\./);
 
     const fullRow = sim.years.find((y) => y.age === sim.summary.agePensionFullAge);
     assert.ok(fullRow);
@@ -114,9 +115,9 @@ describe('Australia Age Pension Assets Test (FY 2026–27)', () => {
     });
     assert.match(noteFull, /Full Age Pension reached/);
 
-    const row70 = sim.years.find((y) => y.age === 70);
+    const row69 = sim.years.find((y) => y.age === 69);
     assert.equal(
-      buildAgePensionTooltipNote(row70, { agePensionInfo: info, formatMoney: formatAudCompact }),
+      buildAgePensionTooltipNote(row69, { agePensionInfo: info, formatMoney: formatAudCompact }),
       ''
     );
     assert.equal(
@@ -186,6 +187,74 @@ describe('Australia retirement simulation', () => {
     const withoutPension = simulateAustraliaRetirement({ ...base, includeAgePension: false });
     assert.ok(withPension.summary.agePensionAt67Real > 0);
     assert.equal(withoutPension.summary.agePensionAt67Real, 0);
+  });
+
+  it('tapers Super and Outside-Super returns linearly from currentAge to lifeExpectancy', () => {
+    assert.equal(
+      calcTaperedReturnPct({ startRatePct: 8, endRatePct: 4, age: 40, startAge: 40, endAge: 80 }),
+      8
+    );
+    assert.equal(
+      calcTaperedReturnPct({ startRatePct: 8, endRatePct: 4, age: 60, startAge: 40, endAge: 80 }),
+      6
+    );
+    assert.equal(
+      calcTaperedReturnPct({ startRatePct: 8, endRatePct: 4, age: 80, startAge: 40, endAge: 80 }),
+      4
+    );
+    assert.equal(
+      calcTaperedReturnPct({ startRatePct: 8, endRatePct: 4, age: 30, startAge: 40, endAge: 80 }),
+      8
+    );
+    assert.equal(
+      calcTaperedReturnPct({ startRatePct: 8, endRatePct: 4, age: 95, startAge: 40, endAge: 80 }),
+      4
+    );
+
+    const tapered = simulateAustraliaRetirement({
+      currentAge: 40,
+      retireAge: 60,
+      lifeExpectancy: 80,
+      salary: 0,
+      salarySacrifice: 0,
+      outsideContrib: 0,
+      annualExpenseToday: 10000,
+      superBalance: 100000,
+      superReturnPct: 8,
+      superEndReturnPct: 4,
+      outsideBalance: 100000,
+      outsideReturnPct: 7,
+      outsideEndReturnPct: 3,
+      includeAgePension: false,
+    });
+    assert.equal(tapered.years[0].superReturnPct, 8);
+    assert.equal(tapered.years.find((y) => y.age === 60).superReturnPct, 6);
+    assert.equal(tapered.years.at(-1).superReturnPct, 4);
+    assert.equal(tapered.years[0].outsideReturnPct, 7);
+    assert.equal(tapered.years.find((y) => y.age === 60).outsideReturnPct, 5);
+    assert.equal(tapered.years.at(-1).outsideReturnPct, 3);
+    for (let i = 1; i < tapered.years.length; i += 1) {
+      assert.ok(tapered.years[i].superReturnPct < tapered.years[i - 1].superReturnPct);
+      assert.ok(tapered.years[i].outsideReturnPct < tapered.years[i - 1].outsideReturnPct);
+    }
+
+    const flatHigh = simulateAustraliaRetirement({
+      currentAge: 40,
+      retireAge: 60,
+      lifeExpectancy: 80,
+      salary: 0,
+      salarySacrifice: 0,
+      outsideContrib: 0,
+      annualExpenseToday: 10000,
+      superBalance: 100000,
+      superReturnPct: 8,
+      superEndReturnPct: 8,
+      outsideBalance: 100000,
+      outsideReturnPct: 7,
+      outsideEndReturnPct: 7,
+      includeAgePension: false,
+    });
+    assert.ok(tapered.summary.corpusAtRetirementNominal < flatHigh.summary.corpusAtRetirementNominal);
   });
 });
 

@@ -154,10 +154,11 @@ export const AUS_RETIREMENT_PRESETS = [
       afterTaxSuper: 0,
       superBalance: 140000,
       superReturnPct: 7.5,
+      superEndReturnPct: 5.5,
       outsideBalance: 50000,
       outsideContrib: 6000,
       outsideReturnPct: 7.0,
-      postRetireReturnPct: 6.0,
+      outsideEndReturnPct: 5.0,
       includeAgePension: true,
       isCouple: true,
       isHomeowner: true,
@@ -191,10 +192,11 @@ export const AUS_RETIREMENT_PRESETS = [
       afterTaxSuper: 5000,
       superBalance: 240000,
       superReturnPct: 8.0,
+      superEndReturnPct: 5.8,
       outsideBalance: 220000,
       outsideContrib: 40000,
       outsideReturnPct: 7.5,
-      postRetireReturnPct: 6.2,
+      outsideEndReturnPct: 5.5,
       includeAgePension: true,
       isCouple: false,
       isHomeowner: true,
@@ -228,10 +230,11 @@ export const AUS_RETIREMENT_PRESETS = [
       afterTaxSuper: 0,
       superBalance: 520000,
       superReturnPct: 7.5,
+      superEndReturnPct: 5.5,
       outsideBalance: 140000,
       outsideContrib: 18000,
       outsideReturnPct: 6.8,
-      postRetireReturnPct: 5.8,
+      outsideEndReturnPct: 5.0,
       includeAgePension: true,
       isCouple: true,
       isHomeowner: true,
@@ -255,6 +258,19 @@ function clampNum(val, min, max, fallback) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
+}
+
+/**
+ * Linearly tapers annual expected return (%) from `startRatePct` at `startAge`
+ * to `endRatePct` at `endAge`, clamped outside [startAge, endAge].
+ */
+export function calcTaperedReturnPct({ startRatePct, endRatePct, age, startAge, endAge }) {
+  const start = Number(startRatePct) || 0;
+  const end = Number(endRatePct) || 0;
+  if (endAge <= startAge || age <= startAge) return start;
+  if (age >= endAge) return end;
+  const frac = (age - startAge) / (endAge - startAge);
+  return start + (end - start) * frac;
 }
 
 /**
@@ -359,10 +375,21 @@ export function simulateAustraliaRetirement(raw = {}) {
     afterTaxSuper: clampNum(raw.afterTaxSuper, 0, 300000, 0),
     superBalance: clampNum(raw.superBalance, 0, 20000000, 140000),
     superReturnPct: clampNum(raw.superReturnPct, 0, 18, 7.5),
+    superEndReturnPct: clampNum(
+      raw.superEndReturnPct ?? raw.postRetireReturnPct,
+      0,
+      18,
+      5.5
+    ),
     outsideBalance: clampNum(raw.outsideBalance, 0, 20000000, 50000),
     outsideContrib: clampNum(raw.outsideContrib, 0, 500000, 6000),
     outsideReturnPct: clampNum(raw.outsideReturnPct, 0, 18, 7.0),
-    postRetireReturnPct: clampNum(raw.postRetireReturnPct, 0, 14, 6.0),
+    outsideEndReturnPct: clampNum(
+      raw.outsideEndReturnPct ?? raw.postRetireReturnPct,
+      0,
+      18,
+      5.0
+    ),
     includeAgePension: raw.includeAgePension !== undefined ? Boolean(raw.includeAgePension) : true,
     isCouple: raw.isCouple !== undefined ? Boolean(raw.isCouple) : true,
     isHomeowner: raw.isHomeowner !== undefined ? Boolean(raw.isHomeowner) : true,
@@ -408,9 +435,6 @@ export function simulateAustraliaRetirement(raw = {}) {
 
   const inflRate = inputs.inflationPct / 100;
   const salGrowth = inputs.salaryGrowthPct / 100;
-  const superAccRate = inputs.superReturnPct / 100;
-  const outsideAccRate = inputs.outsideReturnPct / 100;
-  const postRate = inputs.postRetireReturnPct / 100;
   const homeGrowthRate = inputs.homeGrowthPct / 100;
 
   // Current-year concessional cap check
@@ -539,6 +563,22 @@ export function simulateAustraliaRetirement(raw = {}) {
     const isStart = t === 0;
     const isAccumulating = age > currentAge && age <= retireAge;
     const isRetired = age > retireAge;
+    const superRatePct = calcTaperedReturnPct({
+      startRatePct: inputs.superReturnPct,
+      endRatePct: inputs.superEndReturnPct,
+      age,
+      startAge: currentAge,
+      endAge: lifeExpectancy,
+    });
+    const outsideRatePct = calcTaperedReturnPct({
+      startRatePct: inputs.outsideReturnPct,
+      endRatePct: inputs.outsideEndReturnPct,
+      age,
+      startAge: currentAge,
+      endAge: lifeExpectancy,
+    });
+    const superRate = superRatePct / 100;
+    const outsideRate = outsideRatePct / 100;
 
     let expenseNominal = 0;
     let mortgagePaymentNominal = 0;
@@ -560,8 +600,8 @@ export function simulateAustraliaRetirement(raw = {}) {
       const sgAnnual = Math.min(salary, AUS_RULES.maxSuperBase) * (inputs.sgRatePct / 100);
       const concessional = sgAnnual + inputs.salarySacrifice;
       const netConcessional = concessional * (1 - AUS_RULES.contributionsTaxRate);
-      superBal = superBal * (1 + superAccRate) + netConcessional + inputs.afterTaxSuper;
-      outsideBal = outsideBal * (1 + outsideAccRate) + outsideContrib;
+      superBal = superBal * (1 + superRate) + netConcessional + inputs.afterTaxSuper;
+      outsideBal = outsideBal * (1 + outsideRate) + outsideContrib;
 
       homeVal *= 1 + homeGrowthRate;
       const mortStep = calcAnnualMortgageStep({
@@ -608,11 +648,11 @@ export function simulateAustraliaRetirement(raw = {}) {
       }
     } else {
       // Drawdown year (retireAge + 1 .. lifeExpectancy)
-      // Super in retirement phase (age >= 60) is tax-free; offset earns postRate only once Debt 1 is cleared
-      superBal *= 1 + (age >= AUS_RULES.preservationAge ? postRate : superAccRate);
-      outsideBal *= 1 + postRate;
+      // Super in retirement phase (age >= 60) is tax-free; offset earns outsideRate once Debt 1 is cleared
+      superBal *= 1 + superRate;
+      outsideBal *= 1 + outsideRate;
       if (debt1Bal <= 1) {
-        offsetBal *= 1 + postRate;
+        offsetBal *= 1 + outsideRate;
       }
       homeVal *= 1 + homeGrowthRate;
 
@@ -778,6 +818,8 @@ export function simulateAustraliaRetirement(raw = {}) {
       yearIndex: t,
       inflFactor,
       phase: isRetired ? (age < AUS_RULES.preservationAge ? 'Bridge' : 'Retired') : 'Accumulate',
+      superReturnPct: superRatePct,
+      outsideReturnPct: outsideRatePct,
       // Nominal balances
       superNominal: superBal,
       outsideNominal: outsideBal,
